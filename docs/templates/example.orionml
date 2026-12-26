@@ -1,0 +1,6 @@
+::style tag=div class="orionml-example {{?class}}":
+  ::if condition-exist={{title}}:
+    [then]
+      ::element tag=p class=orionml-example__title inline=on:
+        **{{?title}}**
+  {{body}}

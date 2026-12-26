@@ -1,0 +1,19 @@
+# {{site_name}}
+
+::title:
+  👋 欢迎使用 OrionML 👋
+
+OrionML 是一个简易、高效、紧密联系的标记语言与静态站点生成器。
+
+::example:
+  传入的信息显示在此处。
+
+## 开始使用
+
+- 可在 `pages/` 下新建 `.orionml` 文件，或使用 `oriondocs new <页名>` 创建页面；
+- 可在 `templates/` 下新建 `.orionml` 文件创建模板页；
+- 可在 `oriondocs.toml` 编辑配置文件。
+
+## 查阅文档
+
+更多文档请查看 [OrionML 仓库](https://github.com/UntilMarsAgain/orionml)。

@@ -1,0 +1,28 @@
+/* 单文件整页的默认排版：浏览器 reset + 上限 1080px、随窗口收缩的正文列。
+ *
+ * 只在 `render --full` 时与 `orionml.css` 一起内联；站点模式由 `site.css`
+ * 负责同样两件事。这里不写组件样式，配色仍来自 `orionml.css` 的变量。
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--orionml-bg);
+  color: var(--orionml-text);
+}
+
+.orionml-main {
+  width: 100%;
+  max-width: 1080px;
+  margin-inline: auto;
+  padding: 1.5rem 1.5rem 3rem;
+}

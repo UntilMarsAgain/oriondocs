@@ -1,0 +1,691 @@
+/* OrionML default stylesheet (embedded into `orionml --full` output). */
+
+:root {
+  color-scheme: light dark;
+
+  --orionml-bg: #ffffff;
+  --orionml-text: #1a1c1f;
+  --orionml-dim: #5c636b;
+  --orionml-border: #d8dce1;
+  --orionml-surface: #f6f7f9;
+  --orionml-code-bg: #f1f3f5;
+  --orionml-link: #1f5fb0;
+  --orionml-danger: #b4302a;
+  --orionml-mark: #fff2a8;
+  --orionml-radius: 6px;
+  --orionml-note-bg: #eaf1fb;
+  --orionml-note-fg: #24487f;
+  --orionml-tip-bg: #e9f6ee;
+  --orionml-tip-fg: #1f6b40;
+  --orionml-warning-bg: #fdf3df;
+  --orionml-warning-fg: #7a5606;
+  --orionml-danger-bg: #fbe9e8;
+  --orionml-danger-fg: #8f211c;
+  --orionml-error-bg: #f3e7f7;
+  --orionml-error-fg: #6d2a86;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    --orionml-bg: #16181c;
+    --orionml-text: #e6e8eb;
+    --orionml-dim: #a0a7b0;
+    --orionml-border: #333941;
+    --orionml-surface: #1e2126;
+    --orionml-code-bg: #242830;
+    --orionml-link: #7cb3ff;
+    --orionml-danger: #ff7b72;
+    --orionml-mark: #5c4a10;
+    --orionml-note-bg: #16283f;
+    --orionml-note-fg: #a9c9f5;
+    --orionml-tip-bg: #12321f;
+    --orionml-tip-fg: #8fd6ab;
+    --orionml-warning-bg: #362a0d;
+    --orionml-warning-fg: #f0c96a;
+    --orionml-danger-bg: #3a1a19;
+    --orionml-danger-fg: #ffa39c;
+    --orionml-error-bg: #2e1a36;
+    --orionml-error-fg: #d9a6e8;
+  }
+}
+
+
+/* Explicit theme overrides set by scripts or the host document. */
+:root[data-orionml-theme='light'] {
+  color-scheme: light;
+  --orionml-bg: #ffffff;
+  --orionml-text: #1a1c1f;
+  --orionml-dim: #5c636b;
+  --orionml-border: #d8dce1;
+  --orionml-surface: #f6f7f9;
+  --orionml-code-bg: #f1f3f5;
+  --orionml-link: #1f5fb0;
+  --orionml-danger: #b4302a;
+  --orionml-mark: #fff2a8;
+  --orionml-radius: 6px;
+  --orionml-note-bg: #eaf1fb;
+  --orionml-note-fg: #24487f;
+  --orionml-tip-bg: #e9f6ee;
+  --orionml-tip-fg: #1f6b40;
+  --orionml-warning-bg: #fdf3df;
+  --orionml-warning-fg: #7a5606;
+  --orionml-danger-bg: #fbe9e8;
+  --orionml-danger-fg: #8f211c;
+  --orionml-error-bg: #f3e7f7;
+  --orionml-error-fg: #6d2a86;
+}
+
+:root[data-orionml-theme='dark'] {
+  color-scheme: dark;
+  --orionml-bg: #16181c;
+  --orionml-text: #e6e8eb;
+  --orionml-dim: #a0a7b0;
+  --orionml-border: #333941;
+  --orionml-surface: #1e2126;
+  --orionml-code-bg: #242830;
+  --orionml-link: #7cb3ff;
+  --orionml-danger: #ff7b72;
+  --orionml-mark: #5c4a10;
+  --orionml-note-bg: #16283f;
+  --orionml-note-fg: #a9c9f5;
+  --orionml-tip-bg: #12321f;
+  --orionml-tip-fg: #8fd6ab;
+  --orionml-warning-bg: #362a0d;
+  --orionml-warning-fg: #f0c96a;
+  --orionml-danger-bg: #3a1a19;
+  --orionml-danger-fg: #ffa39c;
+  --orionml-error-bg: #2e1a36;
+  --orionml-error-fg: #d9a6e8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--orionml-bg);
+}
+
+body {
+  margin: 0 auto;
+  max-width: 1080px;
+  padding: 2rem 1.25rem 3rem;
+  background: var(--orionml-bg);
+  color: var(--orionml-text);
+  font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans CJK SC", sans-serif;
+  font-size: 16px;
+  line-height: 1.75;
+  overflow-wrap: break-word;
+}
+
+p {
+  margin: 0 0 1em;
+}
+
+a {
+  color: var(--orionml-link);
+}
+
+/* External links get an inline SVG mask icon whose color follows
+ * currentColor. Browsers without mask support fall back to a plain arrow. */
+a.orionml-external {
+  text-decoration: none;
+}
+
+a.orionml-external .orionml-external__text {
+  text-decoration: underline;
+}
+
+a.orionml-external::after {
+  content: "↗";
+  margin-inline-start: 0.12em;
+  font-size: 0.8em;
+  text-decoration: none;
+}
+
+@supports (mask-image: none) or (-webkit-mask-image: none) {
+  a.orionml-external::after {
+    content: "";
+    display: inline-block;
+    width: 0.75rem;
+    height: 0.75rem;
+    min-width: 12px;
+    min-height: 12px;
+    margin-inline-start: 4px;
+    vertical-align: baseline;
+    background-color: currentColor;
+    opacity: 0.87;
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2720%27%20height%3D%2720%27%20viewBox%3D%270%200%2020%2020%27%20fill%3D%27black%27%3E%3Cpath%20d%3D%27M19%201h-8l3.286%203.286L6%2012l1.371%201.472%208.332-7.77.007.008L19%209zM2%205h4v2H3v10h10v-4.004h2V18a1%201%200%2001-1%201H2a1%201%200%2001-1-1V6a1%201%200%20011-1%27%2F%3E%3C%2Fsvg%3E");
+    -webkit-mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    -webkit-mask-size: contain;
+    mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2720%27%20height%3D%2720%27%20viewBox%3D%270%200%2020%2020%27%20fill%3D%27black%27%3E%3Cpath%20d%3D%27M19%201h-8l3.286%203.286L6%2012l1.371%201.472%208.332-7.77.007.008L19%209zM2%205h4v2H3v10h10v-4.004h2V18a1%201%200%2001-1%201H2a1%201%200%2001-1-1V6a1%201%200%20011-1%27%2F%3E%3C%2Fsvg%3E");
+    mask-repeat: no-repeat;
+    mask-position: center;
+    mask-size: contain;
+    text-decoration: none;
+  }
+}
+
+a.orionml-wikilink {
+  color: var(--orionml-link);
+  text-decoration: underline;
+}
+
+a.orionml-wikilink--missing {
+  color: var(--orionml-danger);
+  text-decoration: none;
+  border-bottom: 1px dashed currentColor;
+}
+
+strong {
+  font-weight: 650;
+}
+
+mark {
+  padding: 0 0.15em;
+  border-radius: 2px;
+  background: var(--orionml-mark);
+  color: inherit;
+}
+
+u {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+sub,
+sup {
+  font-size: 0.75em;
+  line-height: 0;
+}
+
+code {
+  padding: 0.12em 0.35em;
+  border-radius: 4px;
+  background: var(--orionml-code-bg);
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  font-size: 0.92em;
+}
+
+pre code {
+  display: block;
+  padding: 1em;
+  overflow-x: auto;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--orionml-radius);
+}
+
+.orionml-math {
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  font-size: 0.95em;
+}
+
+.orionml-math--display {
+  display: block;
+  margin: 1em 0;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.orionml-inline-error {
+  padding: 0 0.25em;
+  border-bottom: 1px dashed var(--orionml-danger);
+  background: var(--orionml-surface);
+  color: var(--orionml-danger);
+}
+
+.orionml-template {
+  margin: 1em 0;
+  padding: 0.9em 1em;
+  border: 1px solid var(--orionml-border);
+  border-left: 4px solid var(--orionml-danger);
+  border-radius: var(--orionml-radius);
+  background: var(--orionml-surface);
+}
+
+.orionml-template__head {
+  margin: 0 0 0.5em;
+  font-size: 0.92em;
+}
+
+.orionml-template__badge {
+  color: var(--orionml-danger);
+  font-weight: 600;
+}
+
+.orionml-template__why {
+  margin: 0 0 0.7em;
+  color: var(--orionml-dim);
+}
+
+.orionml-template pre {
+  margin: 0;
+}
+
+.orionml-template pre code {
+  padding: 0;
+  background: transparent;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  line-height: 1.3;
+  margin: 1.4em 0 0.6em;
+}
+
+h1 {
+  font-size: 1.9em;
+}
+
+h2 {
+  font-size: 1.45em;
+}
+
+h3 {
+  font-size: 1.2em;
+}
+
+blockquote {
+  margin: 1em 0;
+  padding: 0.2em 0 0.2em 1em;
+  border-left: 3px solid var(--orionml-border);
+  color: var(--orionml-dim);
+}
+
+blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+ul,
+ol {
+  margin: 1em 0;
+  padding-left: 1.5em;
+}
+
+li + li {
+  margin-top: 0.25em;
+}
+
+li > p:last-child {
+  margin-bottom: 0;
+}
+
+hr {
+  margin: 1.5em 0;
+  border: 0;
+  border-top: 1px solid var(--orionml-border);
+}
+
+pre {
+  margin: 1em 0;
+  padding: 1em;
+  border: 1px solid var(--orionml-border);
+  border-radius: var(--orionml-radius);
+  background: var(--orionml-code-bg);
+  overflow-x: auto;
+}
+
+pre code {
+  display: block;
+  padding: 0;
+  background: transparent;
+  font-size: 0.9em;
+}
+
+/* highlight.js themes paint their own dark/light rectangle around code.
+ * Keep token colors, but let OrionML's code container own the background. */
+html pre code.hljs {
+  display: block;
+  padding: 0;
+  overflow-x: auto;
+  background: transparent;
+  color: inherit;
+}
+
+table {
+  width: 100%;
+  margin: 1em 0;
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+
+th,
+td {
+  padding: 0.45em 0.7em;
+  border: 1px solid var(--orionml-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--orionml-surface);
+  font-weight: 600;
+}
+
+tbody tr:nth-child(even) {
+  background: var(--orionml-surface);
+}
+
+/* ---- Content blocks and media -------------------------------------- */
+
+.orionml-code {
+  margin: 1.25em 0;
+  border: 1px solid var(--orionml-border);
+  border-radius: var(--orionml-radius);
+  background: var(--orionml-code-bg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  overflow: hidden;
+}
+
+.orionml-code pre.orionml-template-code {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.orionml-code__head,
+.orionml-code__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 2.25rem;
+  padding: 0.45rem 0.9rem;
+  background: var(--orionml-surface);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.orionml-code__head {
+  border-bottom: 1px solid var(--orionml-border);
+}
+
+.orionml-code__title {
+  color: var(--orionml-dim);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.orionml-code__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.orionml-code__source {
+  color: var(--orionml-link);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.orionml-code__source:hover {
+  text-decoration: underline;
+}
+
+.orionml-code__summary {
+  cursor: pointer;
+  list-style: none;
+  color: var(--orionml-dim);
+  border-bottom: 1px solid transparent;
+  user-select: none;
+}
+
+.orionml-code__summary::-webkit-details-marker {
+  display: none;
+}
+
+.orionml-code__summary:hover {
+  background: color-mix(in srgb, var(--orionml-surface) 72%, var(--orionml-code-bg));
+}
+
+.orionml-code__summary:focus-visible {
+  outline: 2px solid var(--orionml-link);
+  outline-offset: -2px;
+}
+
+.orionml-code__fold[open] > .orionml-code__summary {
+  border-bottom-color: var(--orionml-border);
+}
+
+.orionml-code__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  color: var(--orionml-dim);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.orionml-code__toggle::before {
+  content: "";
+  width: 0.42rem;
+  height: 0.42rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+
+.orionml-code__fold[open] .orionml-code__toggle::before {
+  transform: rotate(45deg);
+  margin-top: -0.15rem;
+}
+
+.orionml-code__fold[open] .orionml-code__toggle-closed,
+.orionml-code__fold:not([open]) .orionml-code__toggle-open {
+  display: none;
+}
+
+pre.orionml-template-code {
+  --orionml-code-pad-x: 1rem;
+  --orionml-code-line-left: 0.45rem;
+  --orionml-code-line-gap: 0.65rem;
+  --orionml-code-line-width: 2ch;
+  margin: 1.25em 0;
+  padding: 0;
+  border: 1px solid var(--orionml-border);
+  border-radius: var(--orionml-radius);
+  background: var(--orionml-code-bg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  overflow: hidden;
+}
+
+html pre.orionml-template-code code {
+  display: block;
+  padding: 1rem var(--orionml-code-pad-x);
+  background: transparent;
+  font-size: 0.88em;
+  line-height: 1.65;
+  tab-size: 4;
+  overflow-x: auto;
+}
+
+/* Line numbers and highlight bands are produced by orionml.js. */
+pre.orionml-template-code .orionml-code__line {
+  display: block;
+  position: relative;
+  min-height: 1.65em;
+  margin-inline: calc(-1 * var(--orionml-code-pad-x));
+  padding-inline: var(--orionml-code-pad-x);
+}
+
+pre.orionml-template-code[data-orionml-lines='on'] code {
+  counter-reset: orionml-line var(--orionml-line-start, 0);
+}
+
+pre.orionml-template-code[data-orionml-lines='on'] .orionml-code__line {
+  counter-increment: orionml-line;
+  padding-left: calc(
+    var(--orionml-code-line-left) +
+    var(--orionml-code-line-width) +
+    var(--orionml-code-line-gap)
+  );
+}
+
+pre.orionml-template-code[data-orionml-lines='on'] .orionml-code__line::before {
+  content: counter(orionml-line);
+  position: absolute;
+  left: var(--orionml-code-line-left);
+  width: var(--orionml-code-line-width);
+  text-align: right;
+  color: var(--orionml-dim);
+  opacity: 0.62;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.orionml-code__line--highlight {
+  background: rgba(30, 120, 255, 0.1);
+  background: color-mix(in srgb, var(--orionml-link) 12%, transparent);
+}
+
+.orionml-diagram,
+.orionml-image,
+.orionml-media,
+.orionml-svg {
+  margin: 1em 0;
+}
+
+.orionml-diagram pre.orionml-mermaid {
+  margin: 0;
+  white-space: pre;
+  text-align: center;
+}
+
+.orionml-diagram .orionml-mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.orionml-image img,
+.orionml-media video,
+.orionml-media audio {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--orionml-radius);
+}
+
+.orionml-svg__graphic {
+  max-width: 100%;
+  height: auto;
+}
+
+.orionml-svg--inline {
+  display: inline;
+  max-height: 1em;
+  vertical-align: -0.15em;
+}
+
+.orionml-image--inline {
+  display: inline;
+  max-height: 1em;
+  vertical-align: -0.15em;
+  border-radius: 0;
+}
+
+.orionml-image--center,
+.orionml-media--center,
+.orionml-svg--center {
+  text-align: center;
+}
+
+.orionml-image--left,
+.orionml-svg--left {
+  text-align: left;
+}
+
+.orionml-image--right,
+.orionml-svg--right {
+  text-align: right;
+}
+
+.orionml-image--left img,
+.orionml-media--left {
+  margin-right: auto;
+}
+
+.orionml-image--right img,
+.orionml-media--right {
+  margin-left: auto;
+}
+
+.orionml-media video,
+.orionml-media audio {
+  display: block;
+}
+
+figcaption {
+  margin-top: 0.35em;
+  color: var(--orionml-dim);
+  font-size: 0.9em;
+  text-align: center;
+}
+
+.orionml-image--left figcaption,
+.orionml-svg--left figcaption {
+  text-align: left;
+}
+
+.orionml-image--right figcaption,
+.orionml-svg--right figcaption {
+  text-align: right;
+}
+
+@media print {
+  .orionml-aside {
+    float: none;
+    width: auto;
+    margin: 0.8em 0;
+  }
+
+  .orionml-tabs__panel[hidden] {
+    display: block !important;
+  }
+
+  .orionml-tabs__bar {
+    display: none;
+  }
+
+  .orionml-theme__part--light,
+  .orionml-theme__part--dark {
+    display: block !important;
+  }
+
+  .orionml-navbox__body {
+    display: block !important;
+  }
+
+  .orionml-navbox__toggle {
+    display: none;
+  }
+
+  .orionml-code__fold > summary {
+    display: none;
+  }
+
+  .orionml-code__fold > pre {
+    display: block;
+  }
+}
+
+@media print {
+  body {
+    max-width: none;
+    padding: 0;
+  }
+}

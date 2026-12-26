@@ -1,0 +1,33 @@
+# OrionDocs
+
+OrionDocs 是基于 [OrionML](https://github.com/UntilMarsAgain/orionml) 的静态站点生成器。
+
+## 快速开始
+
+::note title=提示:
+  先创建一个新项目，再新建页面并构建站点。
+
+```sh
+oriondocs init 我的站点 --name 我的站点
+cd 我的站点
+oriondocs new 指南/入门 --title 入门
+oriondocs build
+oriondocs serve
+```
+
+## 常用命令
+
+| 命令 | 作用 |
+| --- | --- |
+| `oriondocs init [目录]` | 创建项目骨架（`oriondocs.toml`、`pages/`、`templates/`、`assets/`、`template.html`） |
+| `oriondocs new <页名>` | 在 `pages/` 下新建 `.orionml` 页面 |
+| `oriondocs build` | 将 `pages/` 构建为静态站点，输出到 `build/` |
+| `oriondocs serve` | 启动本地预览服务器，默认端口 `8888`，被占用时自动探测空闲端口 |
+| `oriondocs repair` | 恢复内建的站点模板与前端资源 |
+
+## 页面与模板
+
+- 页面放在 `pages/` 下，只认 `.orionml` 后缀；目录层级就是页面路径。
+- 模板页放在 `templates/` 下，通过 `::名字` 调用。
+- 站内链接使用 `[[页面]]` 或 `[[路径|显示文字]]`，构建时会解析为相对地址，找不到的目标会作为红链报告。
+- 在 `oriondocs.toml` 中配置站点名称、导航、主题、页脚、目录页与附加样式脚本。
