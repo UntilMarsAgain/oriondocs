@@ -6,20 +6,20 @@ use tracing::debug;
 use super::paths::{check_key, is_template_target, normalize};
 use super::{Missing, Page, Site};
 
-/// 站内的链接解析器：**每一页一份**（相对地址要看当前页在哪），
-/// 但红链的账记在**全站一份**的表里。
+/// The in-site link resolver: **one per page** (relative URLs depend on where the current page is),
+/// but all red links are recorded in a **single site-wide** table.
 pub struct Links {
     site: Arc<Site>,
-    /// 当前页的键（算相对地址用）
+    /// Key of the current page (used to compute relative URLs)
     from: String,
-    /// 红链报告里的归属：正文用页面键，footer 用固定的 `footer`
+    /// Attribution in the red-link report: page key for body content, fixed `footer` for footer
     report_page: String,
-    /// 全站的红链表
+    /// Site-wide red-link list
     missing: Arc<Mutex<Vec<Missing>>>,
 }
 
 impl Links {
-    /// 给一页配一个解析器。红链记进 `missing`
+    /// Create a resolver for a page. Red links are recorded in `missing`
     pub fn for_page(site: Arc<Site>, page: &Page, missing: Arc<Mutex<Vec<Missing>>>) -> Links {
         debug!(page = %page.key, "这一页的链接解析器");
         Links {
@@ -30,8 +30,9 @@ impl Links {
         }
     }
 
-    /// footer 在每一页都渲染，但红链只在报告里记一条，归属写 `footer`。
-    /// `from` 仍取当前页 —— 链接要按这一页的深度算相对地址。
+    /// The footer is rendered on every page, but each red link is reported only once,
+    /// attributed to `footer`. `from` still uses the current page — relative URLs must be
+    /// computed from this page's depth.
     pub fn for_footer(site: Arc<Site>, page: &Page, missing: Arc<Mutex<Vec<Missing>>>) -> Links {
         Links {
             site,
@@ -41,7 +42,8 @@ impl Links {
         }
     }
 
-    /// 记一笔红链。**锁不住就当没发生** —— 报告缺一条比 panic 强
+    /// Record one red link. **If the lock can't be acquired, treat it as if nothing happened** —
+    /// a missing report entry is better than a panic
     fn note(&self, target: &str, why: String) {
         if let Ok(mut list) = self.missing.lock() {
             let already = list
@@ -60,15 +62,17 @@ impl Links {
 
 impl LinkResolver for Links {
     fn resolve(&self, target: &str) -> Option<ResolvedLink> {
-        // 模板页不是站内的一页 —— 它是写模板的文件，不进站点。落成红链是对的，
-        // 但那不是「少写了一页」，所以不进报告
+        // A template page is not a site page — it is a file that defines a template and does not
+        // enter the site. Treating it as a red link is correct, but it is not a "missing page", so
+        // it does not go into the report
         if is_template_target(target) {
             debug!(target, "指向模板页，不是站内页面");
             return None;
         }
 
         let key = normalize(target)?;
-        // 指向 `..` 的链接不是站内页；当红链处理，别让它变成产物里的路径。
+        // A link pointing to `..` is not a site page; treat it as a red link and don't let it
+        // become a path in the output.
         if check_key(&key).is_err() {
             return None;
         }
@@ -94,8 +98,9 @@ impl LinkResolver for Links {
 }
 
 impl Links {
-    /// 落成一个带 `href` 的链接。顺带把**落到哪一页**记在属性上 ——
-    /// `[[入门]]` 这种只写文件名的写法，光看正文看不出它指的是哪个目录下的那一页
+    /// Resolve to a link with an `href`. Also records **which page it lands on** as an attribute —
+    /// with a bare filename like `[[getting-started]]`, the body text alone doesn't reveal which directory that
+    /// page is in
     fn link_to(&self, page: &Page) -> ResolvedLink {
         ResolvedLink::link(self.site.href(&self.from, &page.key))
             .attribute("data-orionml-page", page.key.clone())

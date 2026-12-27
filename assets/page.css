@@ -1,7 +1,9 @@
-/* 单文件整页的默认排版：浏览器 reset + 上限 1080px、随窗口收缩的正文列。
+/* Default layout for single-file full pages: browser reset + a 1080px-capped content column
+ * that shrinks with the window.
  *
- * 只在 `render --full` 时与 `orionml.css` 一起内联；站点模式由 `site.css`
- * 负责同样两件事。这里不写组件样式，配色仍来自 `orionml.css` 的变量。
+ * Only inlined alongside `orionml.css` for `render --full`; site mode handles the same two
+ * things via `site.css`. No component styles here; colors still come from `orionml.css`
+ * variables.
  */
 
 *,

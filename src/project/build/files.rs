@@ -12,21 +12,25 @@ pub(super) fn favicon(project: &Project, site_dir: &Path) -> Result<Option<Strin
     )
 }
 
-/// 顶栏里、站点名旁边那个图标：与 [`favicon`] 同一条路 —— 同一个配置形状、同样拷进
-/// `assets/`、同样给出「相对站点根」的那一份地址。
+/// The icon next to the site name in the header: same path as [`favicon`] — same config
+/// shape, likewise copied into `assets/`, likewise returning the location relative to the
+/// site root.
 pub(super) fn logo(project: &Project, site_dir: &Path) -> Result<Option<String>, String> {
     copy_asset_into(project, site_dir, project.config.logo.as_deref(), "logo")
 }
 
-/// 把配置里指的一个文件拷进产物的 `assets/`，给出它的**文件名**（相对站点根）。
+/// Copy a file referenced in the config into the output's `assets/`, and return its
+/// **file name** (relative to the site root).
 ///
-/// `favicon` 与 `logo` 走的是同一条路：读进来、按字节拷进 `assets/`、只把文件名
-/// 交出去（页面按各自深度加前缀，见 [`assets_href`]）。两份各写一份的话，
-/// 「读不到就报错」与「按字节拷而不是按文本读」都要各写一次 —— 而后者正是当初
-/// favicon 只认 `.svg`、`.png` 直接失败的那个坑。
+/// `favicon` and `logo` take the same path: read it in, copy it byte-for-byte into
+/// `assets/`, and hand back only the file name (pages add a prefix based on their depth,
+/// see [`assets_href`]). Writing it twice would duplicate both "error if unreadable" and
+/// "copy bytes rather than reading as text" — and the latter was exactly the pitfall
+/// where favicon only accepted `.svg` and failed outright on `.png`.
 ///
-/// **按字节拷**：这两个字段指的都是图片，`.png` / `.ico` / `.gif` 是二进制，
-/// `read_to_string` 读它们会因「不是合法 UTF-8」失败，于是最常见的用法反而用不了。
+/// **Copy bytes**: both fields refer to images, and `.png` / `.ico` / `.gif` are binary;
+/// `read_to_string` fails on them because they're not valid UTF-8, which broke the most
+/// common use case.
 pub(super) fn copy_asset_into(
     project: &Project,
     site_dir: &Path,
@@ -45,8 +49,9 @@ pub(super) fn copy_asset_into(
     if let Some(parent) = to.parent() {
         ensure_dir(parent)?;
     }
-    // `assets/` 已经是站点自带文件的地盘：同名的只能是**同一份**文件（favicon 与
-    // logo 指到一处），否则就是配置里的一个文件名把 `orionml.css` 这类东西顶掉了。
+    // `assets/` is already the territory of files bundled with the site: a name clash is
+    // only allowed for the **same** file (favicon and logo pointing to the same place);
+    // otherwise a file name from the config would clobber something like `orionml.css`.
     if to.exists() {
         let old = std::fs::read(&to)
             .map_err(|error| format!("读不了已有资源 {}：{error}", shown(&to)))?;
@@ -62,17 +67,20 @@ pub(super) fn copy_asset_into(
     }
     std::fs::copy(&from, &to)
         .map_err(|error| format!("读不了 {what} {}：{error}", shown(&from)))?;
-    // 只给**文件名**：配置里写的是项目里的相对路径，而产物里它在 `assets/` 下
+    // Return only the **file name**: the config gives a path relative to the project,
+    // while in the output it lives under `assets/`
     Ok(Some(crate::support::url::encode_href(&name)))
 }
 
-/// 顶栏与底栏那几句话 —— 配置里那几个单行字段，原样递过去。
-/// `nav` 是这一页要用的那一份（每页里「哪一项是当前页」不一样）；
-/// `logo` 是站点名旁边那个图标的地址（**已带好这一页的深度前缀**）
+/// The lines for the header and footer — the single-line fields in the config, passed
+/// through as-is.
+/// `nav` is the copy for this page (which item is the current page differs per page);
+/// `logo` is the address of the icon next to the site name (**already prefixed for this
+/// page's depth**)
 ///
-/// `footer` 会用 `parser` 做一遍 orionml 解析，于是 `footer` 里能写 `::note`、
-/// `[[内部链接]]`、`**粗体**` 之类的 orionml 语法；解析后的 HTML 存进
-/// `copyright_html`，原始文本仍留在 `copyright` 里作为兜底。
+/// `footer` is parsed once with `parser` as orionml, so `footer` can contain orionml
+/// syntax such as `::note`, `[[internal links]]`, `**bold**`, etc.; the parsed HTML is
+/// stored in `copyright_html`, while the raw text remains in `copyright` as a fallback.
 pub(super) fn copy_override(project: &Project, site_dir: &Path) -> Result<(), String> {
     let Some(configured) = project.config.override_dir.as_deref() else {
         return Ok(());
@@ -84,7 +92,7 @@ pub(super) fn copy_override(project: &Project, site_dir: &Path) -> Result<(), St
     copy_dir_all(&from, site_dir).map_err(|error| format!("拷不了 override：{error}"))
 }
 
-/// 递归把一个目录里的所有文件拷到另一个目录里（保留目录结构，重复就覆盖）
+/// Recursively copy all files from one directory to another (preserving structure, overwriting duplicates)
 pub(super) fn copy_dir_all(from: &Path, to: &Path) -> std::io::Result<()> {
     if !to.exists() {
         std::fs::create_dir_all(to)?;
@@ -93,8 +101,9 @@ pub(super) fn copy_dir_all(from: &Path, to: &Path) -> std::io::Result<()> {
         let entry = entry?;
         let src = entry.path();
         let dst = to.join(entry.file_name());
-        // 覆盖层也不跟符号链接：产物根是 HTTP 服务器直接服务的目录，
-        // 一条指向外面的链接等于把外面挂进站点。
+        // The override layer doesn't follow symlinks either: the output root is served
+        // directly by the HTTP server, and a link pointing outside would mount the
+        // outside into the site.
         let meta = std::fs::symlink_metadata(&src)?;
         if meta.file_type().is_symlink() {
             continue;

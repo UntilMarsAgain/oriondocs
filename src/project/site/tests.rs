@@ -27,7 +27,8 @@ fn site_with_home(files: &[&str], home: &str) -> (tempfile::TempDir, Site) {
     (dir, site)
 }
 
-/// 页面键最终会变成产物里的路径：`.` / `..` / 反斜杠 / 控制字符一律拒绝
+/// Page keys eventually become paths in the output: `.` / `..` / backslashes / control
+/// characters are all rejected
 #[test]
 fn page_keys_refuse_path_segments_that_can_escape() {
     for key in [
@@ -50,7 +51,7 @@ fn page_keys_refuse_path_segments_that_can_escape() {
     }
 }
 
-/// 即使上游漏了校验，拼输出路径这一步也不能留下 `..`
+/// Even if upstream skips validation, assembling the output path must never keep `..`
 #[test]
 fn output_of_never_keeps_parent_segments() {
     assert_eq!(
@@ -64,7 +65,8 @@ fn output_of_never_keeps_parent_segments() {
     assert_eq!(output_of("index", "index"), PathBuf::from("index.html"));
 }
 
-/// 生成页（目录页）的键也来自配置，同样不能逃出站点目录
+/// A generated page's (TOC page's) key also comes from config and must not escape the site
+/// directory either
 #[test]
 fn a_generated_page_key_cannot_escape() {
     let (_dir, mut site) = site_of(&["index.orionml"]);
@@ -77,7 +79,8 @@ fn a_generated_page_key_cannot_escape() {
     assert!(error.contains("不是页名"), "{error}");
 }
 
-/// Unix 上反斜杠是合法文件名字符；它不能被当成目录分隔符来解释
+/// On Unix a backslash is a legal filename character; it must not be interpreted as a directory
+/// separator
 #[cfg(unix)]
 #[test]
 fn a_backslash_in_a_page_name_cannot_escape_the_site_dir() {
@@ -89,7 +92,8 @@ fn a_backslash_in_a_page_name_cannot_escape_the_site_dir() {
     );
 }
 
-/// 符号链接不跟：链接指向哪里是链接自己的事，站点不该替它把外面纳进来
+/// Symlinks are not followed: where a link points is its own business, and the site should not
+/// pull outside content in on its behalf
 #[cfg(unix)]
 #[test]
 fn a_symlinked_page_is_not_followed() {
@@ -109,7 +113,7 @@ fn a_symlinked_page_is_not_followed() {
     );
 }
 
-/// 键去掉后缀、换成 `/`，输出永远是 `<键>/index.html`
+/// Keys have suffixes stripped and use `/`; output is always `<key>/index.html`
 #[test]
 fn pages_become_keys_and_index_files() {
     let (_dir, site) = site_of(&["index.orionml", "指南/入门.orionml", "手册.orionml"]);
@@ -126,7 +130,8 @@ fn pages_become_keys_and_index_files() {
     );
 }
 
-/// 一页的**地址**是目录式的，而首页落在站点根上（没有自己那一层）
+/// A page's **URL** is directory-style, and the home page sits at the site root (with no level of
+/// its own)
 #[test]
 fn a_pages_url_is_the_directory_it_was_written_to() {
     let (_dir, site) = site_of(&["index.orionml", "指南/入门.orionml", "我的 页.orionml"]);
@@ -137,15 +142,15 @@ fn a_pages_url_is_the_directory_it_was_written_to() {
             .url_path("index"),
         "指南/入门/"
     );
-    // 键里那点碍事的字符要编码，中文原样留着
+    // Awkward characters in the key are encoded; Chinese characters are left as-is
     assert_eq!(
         site.by_key("我的 页").expect("有那一页").url_path("index"),
         "我的%20页/"
     );
 }
 
-/// 首页由 `oriondocs.toml` 的 `index` 指：它可以叫任何名字，可以嵌套，
-/// 但它落在站点根，别的页按它的键算相对地址。
+/// Home is designated by `index` in `oriondocs.toml`: it can have any name and be nested, but
+/// it lands at the site root, and other pages compute relative URLs from its key.
 #[test]
 fn a_configured_home_can_be_any_page() {
     let (_dir, site) = site_with_home(&["指南/首页.orionml", "指南/入门.orionml"], "指南/首页");
@@ -168,7 +173,8 @@ fn a_configured_home_can_be_any_page() {
     assert_eq!(site.assets_href("指南/首页"), "assets");
 }
 
-/// `index` 指了一页不存在的页时，扫描阶段就要说清楚是哪一页没找到。
+/// When `index` points to a nonexistent page, the scan phase must clearly say which page was not
+/// found.
 #[test]
 fn a_missing_home_page_is_reported() {
     let dir = temp_pages(&["index.orionml", "指南/入门.orionml"]);
@@ -177,7 +183,7 @@ fn a_missing_home_page_is_reported() {
     assert!(error.contains("指南/首页"), "{error}");
 }
 
-/// 只认 `.orionml` —— `.md` 不是页面
+/// Only `.orionml` is recognized — `.md` is not a page
 #[test]
 fn plain_markdown_is_not_a_page() {
     let dir = temp_pages(&["甲.md"]);
@@ -185,7 +191,7 @@ fn plain_markdown_is_not_a_page() {
     assert!(error.contains("index") || error.contains("甲"), "{error}");
 }
 
-/// 后缀不对的不是页面，隐藏的目录也不收
+/// Files with the wrong suffix are not pages, and hidden directories are not collected either
 #[test]
 fn other_files_and_hidden_directories_are_skipped() {
     let (_dir, site) = site_with_home(
@@ -203,7 +209,7 @@ fn other_files_and_hidden_directories_are_skipped() {
     assert_eq!(keys, vec!["甲"]);
 }
 
-/// 非 `.orionml` 的同名文件不参与页面竞争
+/// Same-named files that are not `.orionml` do not compete for the page
 #[test]
 fn only_orionml_files_become_pages() {
     let (_dir, site) = site_with_home(&["甲.orionml"], "甲");
@@ -211,7 +217,7 @@ fn only_orionml_files_become_pages() {
     assert!(site.duplicates().is_empty());
 }
 
-/// 手写出来的几种写法都要落到同一页
+/// All the ways people write a target by hand resolve to the same page
 #[test]
 fn targets_are_matched_loosely() {
     for target in [
@@ -222,7 +228,8 @@ fn targets_are_matched_loosely() {
     ] {
         assert_eq!(normalize(target).as_deref(), Some("指南/入门"), "{target}");
     }
-    // 只写文件名的那一条归一后仍是文件名 —— 落到哪一页由「全站唯一」那条规则管
+    // A bare filename stays a filename after normalization — which page it lands on is governed by
+    // the "unique across the site" rule
     assert_eq!(normalize(" 入门 ").as_deref(), Some("入门"));
     assert_eq!(normalize("入门.md").as_deref(), Some("入门.md"));
     assert_eq!(normalize("A/B.ORIONML").as_deref(), Some("a/b"));
@@ -230,8 +237,9 @@ fn targets_are_matched_loosely() {
     assert_eq!(normalize("   "), None);
 }
 
-/// 只认 `template:` 这一个前缀，大小写与空格都不挑。判宽了，`帮助:入门` 这样的
-/// **真红链**会被当成模板页跳过、报告里少一条；判严了，`Template: 卡片` 又会被虚报成缺页
+/// Only the `template:` prefix is recognized, ignoring case and whitespace. Too loose, and a
+/// **real red link** like `help:getting-started` would be skipped as a template page, leaving the report one
+/// entry short; too strict, and `Template: card` would be falsely reported as missing
 #[test]
 fn template_targets_are_not_site_pages() {
     assert!(is_template_target("template:卡片"));
@@ -240,8 +248,8 @@ fn template_targets_are_not_site_pages() {
     assert!(!is_template_target("帮助:入门"));
 }
 
-/// 资源前缀要数对层数 —— 少一个 `../`，浏览器会把 404 的样式当成空样式，
-/// 页面于是光着身子出来，而且**不报错**
+/// The asset prefix must count levels correctly — one `../` short, and the browser treats the
+/// 404 stylesheet as empty, so the page renders naked, **with no error**
 #[test]
 fn the_asset_prefix_counts_the_depth_of_the_page() {
     assert_eq!(assets_href("index", "index"), "assets");
@@ -250,7 +258,8 @@ fn the_asset_prefix_counts_the_depth_of_the_page() {
     assert_eq!(assets_href("指南/深入/安装", "index"), "../../../assets");
 }
 
-/// 页与页之间是相对的，每退一层加一个 `../`，目标总是以 `/` 结尾
+/// Pages are relative to each other, with one `../` per level walked up, and targets always end
+/// in `/`
 #[test]
 fn hrefs_are_relative_and_end_with_a_slash() {
     assert_eq!(href("index", "指南/入门", "index"), "指南/入门/");
@@ -261,7 +270,8 @@ fn hrefs_are_relative_and_end_with_a_slash() {
     );
 }
 
-/// 回首页要退**几层**：页在 `/指南/深入/安装/` 就退三层，与键的段数一样
+/// How many **levels** to walk up to home: a page at `/guide/deep/install/` walks up three, equal to
+/// the number of key segments
 #[test]
 fn the_home_link_walks_up_the_right_number_of_levels() {
     assert_eq!(href("index", "index", "index"), "./");
@@ -270,7 +280,8 @@ fn the_home_link_walks_up_the_right_number_of_levels() {
     assert_eq!(href("指南/深入/安装", "index", "index"), "../../../");
 }
 
-/// 深层页里的链接必须真的指到那一页 —— 少退一层落到 `/指南/手册/` 而不是 `/手册/`
+/// Links from deep pages must really point at the target page — one level short lands on
+/// `/guide/manual/` instead of `/manual/`
 #[test]
 fn a_link_from_a_deep_page_lands_on_the_right_page() {
     assert_eq!(href("指南/入门", "手册", "index"), "../../手册/");
@@ -281,14 +292,14 @@ fn a_link_from_a_deep_page_lands_on_the_right_page() {
     assert_eq!(href("指南/深入/安装", "index", "index"), "../../../");
 }
 
-/// 键里的空格与 `#` 要编码；中文原样留着
+/// Spaces and `#` in keys are percent-encoded; Chinese characters are left as-is
 #[test]
 fn hrefs_are_percent_encoded() {
     assert_eq!(href("index", "我的 页", "index"), "我的%20页/");
     assert_eq!(href("index", "a#b", "index"), "a%23b/");
 }
 
-/// 解析器：认得出的给地址，认不出的记一笔红链
+/// The resolver: recognized targets get a URL, unrecognized ones record a red link
 #[test]
 fn the_resolver_links_inside_the_site_and_reports_the_rest() {
     let (_dir, site) = site_of(&["index.orionml", "指南/入门.orionml", "手册/安装.orionml"]);
@@ -313,7 +324,8 @@ fn the_resolver_links_inside_the_site_and_reports_the_rest() {
     assert_eq!(url, "../../手册/安装/");
 }
 
-/// `[[入门]]` 这种只写文件名的：全站只有一个时认，多个时**不猜**
+/// Bare filenames like `[[getting-started]]`: recognized when unique across the site, **not guessed** when
+/// there are several
 #[test]
 fn a_bare_file_name_works_only_when_it_is_unambiguous() {
     let (_dir, site) = site_of(&["index.orionml", "指南/入门.orionml", "手册/入门.orionml"]);
@@ -334,7 +346,7 @@ fn a_bare_file_name_works_only_when_it_is_unambiguous() {
     assert!(report[0].why.contains("手册/入门"), "{report:?}");
 }
 
-/// 只写文件名的那条要能落回**唯一**的那一页
+/// A bare filename must resolve to the **only** page with that name
 #[test]
 fn a_bare_file_name_finds_the_only_page_with_that_name() {
     let (_dir, site) = site_of(&["index.orionml", "指南/入门.orionml"]);
@@ -355,7 +367,7 @@ fn a_bare_file_name_finds_the_only_page_with_that_name() {
     );
 }
 
-/// 模板页不是站内页面 —— 落成红链，但**不进报告**
+/// Template pages are not site pages — treated as red links, but **not reported**
 #[test]
 fn template_targets_stay_out_of_the_report() {
     let (_dir, site) = site_of(&["index.orionml"]);
@@ -368,7 +380,8 @@ fn template_targets_stay_out_of_the_report() {
     assert!(missing.lock().expect("锁得住").is_empty());
 }
 
-/// 同一页里同一个目标写两次只报一次 —— 报告里全是重复行的话，真正的漏网之鱼就看不见了
+/// The same target written twice on one page is reported only once — if the report is full of
+/// duplicate rows, the real misses become invisible
 #[test]
 fn the_same_target_twice_is_reported_once() {
     let (_dir, site) = site_of(&["index.orionml"]);

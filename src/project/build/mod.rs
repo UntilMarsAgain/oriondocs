@@ -1,23 +1,26 @@
-//! `oriondocs build` —— 把 `pages/` 渲染成一个可静态部署的站点。
+//! `oriondocs build` — render `pages/` into a statically deployable site.
 //!
-//! ## 一趟下来做了什么
+//! ## What happens in one pass
 //!
-//! 1. 找着项目（从当前目录向上找 `oriondocs.toml`）；
-//! 2. 扫 `pages/`，收下 `.orionml` 与 `.md`（见 [`Site`]）；
-//! 3. 每一页渲染一次，套上整页外壳，写到 `site_dir/<键>/index.html`；
-//! 4. 报告里说清**出了什么事**：红链各在哪、哪些块不认识、`pages/` 里哪些文件没进站点。
+//! 1. Find the project (walk up from the current directory looking for `oriondocs.toml`);
+//! 2. Scan `pages/`, collecting `.orionml` and `.md` files (see [`Site`]);
+//! 3. Render each page once, wrap it in the full-page shell, and write `site_dir/<key>/index.html`;
+//! 4. Say clearly in the report **what happened**: where broken links are, which blocks are
+//!    unknown, and which files in `pages/` didn't make it into the site.
 //!
-//! ## 产物为什么是目录而不是文件
+//! ## Why output is directories instead of files
 //!
-//! `pages/指南/入门.orionml` → `build/指南/入门/index.html`。这样站内链接是**相对**的
-//! `../手册/`，整站拷走、挂在子路径下、或者用浏览器直接打开 `build/index.html`，
-//! 链接都还对 —— 而绝对路径 `/手册/` 只在「站点正好在域名根上」时才成立。
+//! `pages/guide/intro.orionml` → `build/guide/intro/index.html`. This keeps internal links
+//! **relative**, like `../manual/`; if the whole site is copied elsewhere, mounted under a
+//! subpath, or opened directly in a browser via `build/index.html`, the links still work —
+//! whereas absolute paths like `/manual/` only work when the site sits at the domain root.
 //!
-//! ## 红链
+//! ## Broken links
 //!
-//! 站内链接解析器只认 `pages/` 里的页，认不出就是红链（渲染成 `wikilink--missing`，
-//! 不带 `href`）。默认**只是报出来**，不让 build 失败 —— 写到还没写的页面是常态。
-//! `--strict` 才把它变成非零退出码。
+//! The internal-link resolver only recognizes pages in `pages/`; if it can't resolve one,
+//! it's a broken link (rendered as `wikilink--missing`, without an `href`). By default it
+//! is **only reported**, not treated as a build failure — linking to pages not yet written
+//! is normal. Only `--strict` turns it into a non-zero exit code.
 
 const NOJEKYLL: &str = ".nojekyll";
 
@@ -52,12 +55,14 @@ use report::Broken;
 
 pub fn run(options: &Build) -> Result<(), String> {
     let project = Project::open()?;
-    // 用真实路径做换名：`build/` 若是指向别处的符号链接，临时目录要放在同一个
-    // 文件系统上，`rename` 才是原子的。
+    // Use the real path for the swap: if `build/` is a symlink pointing elsewhere, the
+    // temporary directory must be on the same filesystem for `rename` to be atomic.
     let site_dir = real_path(&project.site_dir());
 
-    // 先验最终目录：它要能安全地成为站点根。**验完不删** —— 这一版先出到
-    // 同级的临时目录，全部成功了才换名；失败时旧站点一个字都不动。
+    // Verify the final directory first: it must be safe to use as the site root.
+    // **Verify, don't delete** — this version builds into a temporary directory alongside
+    // it and only swaps names once everything succeeds; on failure the old site stays
+    // completely untouched.
     check_clean(&project, &site_dir, options.allow_outside)?;
     let staging = staging_dir(&site_dir)?;
     debug!(
@@ -70,7 +75,8 @@ pub fn run(options: &Build) -> Result<(), String> {
     let mut built = match build_into(&project, options, &staging) {
         Ok(built) => built,
         Err(error) => {
-            // 失败的那一遍不换名，临时目录也不留 —— 下一次构建从干净的地方开始
+            // A failed pass doesn't swap names and leaves no temporary directory — the
+            // next build starts from a clean place
             let _ = std::fs::remove_dir_all(&staging);
             return Err(error);
         }
@@ -78,8 +84,8 @@ pub fn run(options: &Build) -> Result<(), String> {
     built.site_dir = site_dir.clone();
     report(&built);
 
-    // `--strict`：把「有问题」变成非零退出码，好挂进 CI。
-    // 这一条要在换名之前 —— 失败的那一遍不该把旧站点顶掉。
+    // `--strict`: turn "has problems" into a non-zero exit code, ready for CI.
+    // This must run before the swap — a failed pass shouldn't replace the old site.
     if options.strict && built.has_problems() {
         let _ = std::fs::remove_dir_all(&staging);
         return Err(format!(
@@ -91,18 +97,21 @@ pub fn run(options: &Build) -> Result<(), String> {
         ));
     }
 
-    // 全部写好之后才换名。备份 → 新目录换名 → 删备份；中间任何一步失败都尽量还原。
+    // Only swap names after everything is written. Backup → rename new directory → delete
+    // backup; if any intermediate step fails, restore as much as possible.
     swap_into_place(&staging, &site_dir)?;
     Ok(())
 }
 
-/// 出一遍站点到**给定的那个目录**。
+/// Build the site once into the **given directory**.
 ///
-/// 目录是参数而不是项目自己的 `site_dir`：`serve` 出到临时目录，不去动用户手
-/// 里的 `build/`（预览到一半的东西不该被当成产物）。
+/// The directory is a parameter rather than the project's own `site_dir`: `serve` builds
+/// into a temporary directory and leaves the user's `build/` alone (something half-built
+/// during preview shouldn't be treated as output).
 ///
-/// 与 [`run`] 分开也是为了能直接测：项目根是给定的，不必去动进程当前目录
-/// （测试是并发的，动它就有串味的风险）。
+/// Keeping it separate from [`run`] also makes it directly testable: the project root is
+/// given, so there's no need to touch the process's current directory (tests run
+/// concurrently, and touching it risks cross-talk).
 pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result<Built, String> {
     let pages_dir = project.pages_dir();
     if !pages_dir.is_dir() {
@@ -115,8 +124,9 @@ pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result
     let site = Site::collect(&pages_dir, &project.config.index)?;
     let templates = templates_of(project)?;
     let site_files = shell::SiteFiles::load(project, options.builtin)?;
-    // 内建模式只认内建的站点模板、CSS、JS 与页面外壳；配置里附加的样式/脚本
-    // 和 override 都跳过，否则它们能绕过 `--builtin`。
+    // Builtin mode only uses the built-in site template, CSS, JS, and page shell; extra
+    // styles/scripts from the config and overrides are skipped, otherwise they could
+    // bypass `--builtin`.
     let extra_css = if options.builtin {
         Vec::new()
     } else {
@@ -128,8 +138,9 @@ pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result
         read_all(project, &project.config.extra_js, "extra_js")?
     };
 
-    // 目标目录先整个清掉：临时目录里可能有上一次崩溃留下的半截，而 serve 与测试
-    // 直接出到给定目录，不清就会与这一遍的产物混在一起。
+    // Wipe the target directory first: a temporary directory may contain leftovers from
+    // a previous crash, and `serve` and tests build directly into the given directory —
+    // without cleaning, they'd mix with this pass's output.
     clean(project, site_dir, options.allow_outside)?;
     ensure_dir(site_dir)?;
 
@@ -143,14 +154,15 @@ pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result
     let mut site = Arc::new(site);
     let missing: Arc<Mutex<Vec<Missing>>> = Arc::new(Mutex::new(Vec::new()));
 
-    // mermaid / math 前端脚本的加载方式
+    // How to load mermaid / math frontend scripts
     let external_script = match options.external_script.as_str() {
         "none" => ExternalScript::None,
         _ => ExternalScript::Cdn,
     };
 
-    // 目录页：配置里 `toc` 那一页（骨架默认 `contents`），生成后插进站点 ——
-    // 导航解析与站内链接都能指到它，报告里也数得进页数
+    // Table-of-contents page: the page named by `toc` in the config (default `contents`
+    // in the skeleton), generated and inserted into the site — nav resolution and
+    // internal links can point to it, and it counts toward the page count in the report
     let toc_key = project
         .config
         .toc
@@ -166,33 +178,38 @@ pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result
         })?;
     }
 
-    // 导航：配置里那几项 + 自动补上的目录按钮，对着站点查好相对地址
+    // Navigation: the configured entries + the automatically added contents button,
+    // with relative addresses resolved against the site
     let nav = resolve_nav(&project.config.nav, &toc_key, &site)?;
 
-    // 资源从站点自己的 `assets/`（缺了就用内建那份）拷到产物里：页面指的是
-    // `assets/orionml.css`，那些字节得真的在那儿。每个页面都内联一遍的话，
-    // 几十个页面就是几十份拷贝。
+    // Copy assets from the site's own `assets/` (falling back to the built-in copy) into
+    // the output: pages reference `assets/orionml.css`, so those bytes must actually be
+    // there. Inlining it into every page would mean dozens of copies for dozens of pages.
     let assets = shell::copy_assets_with(&site_files, site_dir)?;
     debug!(assets, "资源已拷进产物");
 
-    // 标签页上那个图标：也是一页资源，一样落在 `assets/` 里。
-    // 页面上的地址按各自的深度加前缀，所以这里存的是**相对站点根**的那一份
+    // The favicon for the browser tab: also a page asset, likewise stored under `assets/`.
+    // Page addresses get prefixed according to each page's depth, so what's stored here is
+    // the copy **relative to the site root**
     let favicon = favicon(project, site_dir)?;
 
-    // 顶栏里站点名旁边那个图标：与 favicon 同一条路（同一种配置、同一处落地）
+    // The icon next to the site name in the header: same path as favicon (same config
+    // shape, same destination)
     let logo = logo(project, site_dir)?;
 
-    // 一个空文件，作用是让 GitHub Pages **别跑 Jekyll**。
+    // An empty file whose job is to make GitHub Pages **not run Jekyll**.
     //
-    // Jekyll 把 `_` 开头或叫 `.git` 的目录当内部数据结构处理，**静默丢掉**它们 ——
-    // 于是 `pages/_草稿/某页.orionml` 出了 `build/_草稿/某页/index.html`，推上去却
-    // 404，而且没有任何报错。别的静态托管不认这个文件，多这一个字节无害。
+    // Jekyll treats directories starting with `_` or named `.git` as internal data
+    // structures and **silently drops** them — so `pages/_drafts/some-page.orionml`
+    // produces `build/_drafts/some-page/index.html` but 404s after pushing, with no error.
+    // Other static hosts ignore this file; one extra byte is harmless.
     project::write_file(&site_dir.join(NOJEKYLL), "")?;
 
-    // 先把每一页的正文并出来（可以并行），再串行落盘。
+    // First collect each page's body (can be parallel), then write to disk serially.
     //
-    // 并行只做「读 → 解析 → 扫地址」：这一段是 CPU 大头，而且只碰只读数据；
-    // 写文件、拷资源、记账留在下面串行，避免两页同时写同一个 `assets/` 文件。
+    // Parallelism only covers "read → parse → scan addresses": that's the bulk of CPU
+    // work and touches read-only data only; writing files, copying assets, and
+    // bookkeeping stay serial below to avoid two pages writing the same `assets/` file.
     let pages = site.pages();
     let jobs = effective_jobs(options.jobs, pages.len());
     let mut bodies: Vec<Option<Result<PageBody, String>>> =
@@ -256,7 +273,8 @@ pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result
     for (index, page) in pages.iter().enumerate() {
         let body = bodies[index].take().expect("每一页都该有一个结果")?;
 
-        // 资源落盘：`assets/orionml-<hash>.css|js`，已存在则跳过（多页共享同一份）
+        // Write assets to disk: `assets/orionml-<hash>.css|js`, skipping if already
+        // present (shared across pages)
         let assets_dir = site_dir.join(shell::ASSET_DIR);
         if !body.assets.is_empty() {
             std::fs::create_dir_all(&assets_dir)
@@ -291,12 +309,14 @@ pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result
         for script in &body.scripts {
             body_html.push_str(script);
         }
-        // 正文收集到的 ::css 先于作者配置的 --css/extra_css，后者仍然最后覆盖
+        // `::css` collected from the body comes before the author-configured
+        // `--css/extra_css`, which still overrides last
         let mut page_css = Vec::with_capacity(body.styles.len() + extra_css.len());
         page_css.extend(body.styles);
         page_css.extend(extra_css.iter().cloned());
         let nav = nav_for(&nav, &page.key, site.home());
-        // 顶栏那个图标也是同一套地址：按这一页的深度加前缀（`../../assets/…`）
+        // The header icon uses the same address scheme: prefixed by this page's depth
+        // (`../../assets/…`)
         let logo = logo
             .as_deref()
             .map(|name| format!("{assets_prefix}/{name}"))
@@ -311,8 +331,9 @@ pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result
                     root: project.config.base_url.clone(),
                     path: page.url_path(site.home()),
                 },
-                // 嵌套页里的图标地址也要数对层数（`../../assets/logo.svg`）——
-                // `favicon` 存的是相对站点根的那一份
+                // For nested pages the icon address must count the depth correctly too
+                // (`../../assets/logo.svg`) — `favicon` stores the copy relative to the
+                // site root
                 favicon: favicon
                     .as_deref()
                     .map(|name| format!("{assets_prefix}/{name}"))
@@ -332,8 +353,9 @@ pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result
         debug!(page = %page.key, out = %page.output.display(), "一页");
     }
 
-    // 覆盖层：把 `override/` 里的东西原样拷到产物里，重复就覆盖。
-    // 内建模式不碰它 —— 它能在资源拷完之后把内建文件顶掉。
+    // Override layer: copy `override/` into the output as-is, overwriting duplicates.
+    // Builtin mode leaves it alone — it could clobber built-in files after assets are
+    // copied.
     if !options.builtin {
         copy_override(project, site_dir)?;
     }
@@ -346,7 +368,8 @@ pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result
                 .collect()
         })
         .unwrap_or_default();
-    // 并行渲染时 `missing` 的入账顺序取决于线程；报告要可复现就按字符串排
+    // Under parallel rendering the order `missing` is recorded depends on thread
+    // scheduling; sort by string so the report is reproducible
     links.sort();
     debug!(
         pages = site.pages().len(),
@@ -355,7 +378,8 @@ pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result
         "站点出完"
     );
 
-    // `pages/` 下不是页面的文件有两种下场：被引用了就进了 `assets/`，剩下的才白放着
+    // Non-page files under `pages/` have two fates: if referenced they go into
+    // `assets/`, otherwise they sit unused
     let idle: Vec<String> = site
         .others()
         .iter()
@@ -377,11 +401,11 @@ pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result
     })
 }
 
-/// 标签页上那个图标：拷进 `assets/`，给出的地址是相对站点根的那一份
-/// （页面上按各自的深度加前缀）。
+/// The favicon for the browser tab: copied into `assets/`, returning the location
+/// relative to the site root (pages add a prefix based on their depth).
 ///
-/// 写了却读不到就**报错** —— 那是一个笔误，而一个读不到的小图标只会静悄悄地
-/// 让浏览器画一个默认的。
+/// If configured but unreadable, **return an error** — that's a typo, and an unreadable
+/// little icon would just quietly make the browser draw a default one.
 fn templates_of(project: &Project) -> Result<Option<orionml::TemplatePages>, String> {
     let dir = project.templates_dir();
     if dir.is_dir() {
@@ -392,7 +416,7 @@ fn templates_of(project: &Project) -> Result<Option<orionml::TemplatePages>, Str
     }
 }
 
-/// 读配置里附的那几个 CSS / JS
+/// Read the extra CSS / JS referenced in the config
 fn read_all(project: &Project, paths: &[PathBuf], what: &str) -> Result<Vec<String>, String> {
     paths
         .iter()

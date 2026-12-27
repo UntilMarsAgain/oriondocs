@@ -1,3 +1,3 @@
-//! 命令行参数：子命令与各自的选项。
+//! Command-line arguments: subcommands and their respective options.
 
 pub mod options;

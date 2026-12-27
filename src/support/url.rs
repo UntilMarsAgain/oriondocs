@@ -1,25 +1,30 @@
-//! 百分号编解码 —— 地址在哪儿写，写法就不一样。
+//! Percent encoding/decoding — where an address is written determines the form.
 //!
-//! | 函数 | 策略 | 谁在用，为什么 |
+//! | Function | Strategy | Used by, and why |
 //! |---|---|---|
-//! | [`decode_exact`] | 解码；解出来不是 UTF-8 就 `None` | `assets`：报告里要的是**作者写下的那一份**，不要一串 `�` |
-//! | [`encode_href`] | 只编码会截断地址的 ASCII，**中文原样留着** | 站内链接与资源地址：写出来要看得见、能手改 |
+//! | [`decode_exact`] | Decode; `None` if the result is not UTF-8 | `assets`: reports need **what the author wrote**, not a string of `�` |
+//! | [`encode_href`] | Encode only ASCII that would break the address, **leaving CJK text as-is** | Internal links and resource URLs: must be readable and editable by hand |
 //!
-//! 库那边（`orionml::targets`，链接目标）对 `[](<…>)` 里的空格也取「只编码真正碍事的
-//! 那几个」这条 —— 与 [`encode_href`] 同一个取法，但那份代码在另一个包里，只能各写各的。
+//! The library side (`orionml::targets`, link targets) takes the same "encode
+//! only what actually gets in the way" approach for spaces in `[](<…>)` — the
+//! same choice as [`encode_href`], but that code lives in another package, so
+//! each side has its own implementation.
 
-/// 百分号解码，**保真**那一份：解出来的字节不是合法 UTF-8 就 `None`。
+/// Percent decoding, the **faithful** variant: `None` if the decoded bytes are
+/// not valid UTF-8.
 ///
-/// 用在**要对人说话**的地方（报告缺了哪个文件）：退回作者写下的原串，也比在报告里
-/// 摆一串 `�` 强。
+/// Used where we **speak to people** (reporting which file is missing): falling
+/// back to the original string the author wrote beats putting a string of `�` in
+/// the report.
 pub fn decode_exact(value: &str) -> Option<String> {
     String::from_utf8(decode_bytes(value)).ok()
 }
 
-/// 解出来的那些字节
+/// The decoded bytes
 ///
-/// 认不出的 `%`（`%GG`、末尾的 `%`）**原样留着**：地址是别人给的，猜它什么意思
-/// 比照原样处理更容易出事。
+/// Unrecognized `%` sequences (`%GG`, a trailing `%`) are **left as-is**: the
+/// address comes from someone else, and guessing its meaning is more likely to
+/// go wrong than handling it literally.
 fn decode_bytes(value: &str) -> Vec<u8> {
     let bytes = value.as_bytes();
     let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
@@ -39,11 +44,13 @@ fn decode_bytes(value: &str) -> Vec<u8> {
     out
 }
 
-/// 百分号编码，**`href` 里写的**那一份：只编码会截断地址的字符（`#` 把地址切开、
-/// 空格被浏览器改写），**非 ASCII 一个都不碰**。
+/// Percent encoding, the **`href`** variant: encode only characters that would
+/// break the address (`#` splits the address, spaces get rewritten by browsers),
+/// and **do not touch non-ASCII at all**.
 ///
-/// 理由是可读性：浏览器与服务端都认 UTF-8 的路径，而百分号编码过的中文在站点里
-/// 没法看、也没法手改 —— 地址既要机器跟得上，也要人改得动。
+/// The reason is readability: browsers and servers accept UTF-8 paths, while
+/// percent-encoded non-ASCII text is unreadable and uneditable by hand on a
+/// site — addresses must work for machines and remain editable by people.
 pub fn encode_href(path: &str) -> String {
     let mut out = String::with_capacity(path.len());
     for ch in path.chars() {
@@ -66,21 +73,23 @@ pub fn encode_href(path: &str) -> String {
 mod tests {
     use super::*;
 
-    /// `href` 那一份：**中文留着**，只动碍事的那几个字符 —— 编了码的地址没法读
+    /// The `href` variant: **CJK text stays**, and only the few troublesome
+    /// characters are touched — an encoded address is unreadable
     #[test]
     fn encode_href_keeps_the_chinese_and_encodes_the_troublemakers() {
         assert_eq!(encode_href("/指南/安装"), "/指南/安装");
         assert_eq!(encode_href("a b"), "a%20b");
         assert_eq!(encode_href("a#b"), "a%23b");
         assert_eq!(encode_href("a%b"), "a%25b");
-        // 留着的那些字与编码出去的那些，解得回来也推得回去
+        // What stays literal and what gets encoded round-trips through decoding
         assert_eq!(
             decode_exact(&encode_href("指南/a b")).as_deref(),
             Some("指南/a b")
         );
     }
 
-    /// 认不出的 `%` 不猜：原样留着，让它在下游照原样失败
+    /// Unrecognized `%` is not guessed: leave it as-is so it fails as-is
+    /// downstream
     #[test]
     fn a_percent_that_is_not_a_code_stays_put() {
         assert_eq!(decode_exact("%GG").as_deref(), Some("%GG"));

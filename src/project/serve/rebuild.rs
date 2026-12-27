@@ -5,11 +5,12 @@ use crate::project::{Project, build};
 use crate::server::http;
 use tracing::{debug, warn};
 
-/// 出一遍，并通知浏览器
+/// Build once and notify the browser
 ///
-/// **出在 `cache/turn-N` 里，全部写完才把服务的指针挪过去** —— 所以清理与写入都
-/// 发生在没人读的地方。挪过去之后旧的那一遍还留着（可能有连接正读着它），
-/// 再下一遍才顺手清掉。
+/// **Output goes into `cache/turn-N`, and the serving pointer moves only after everything is
+/// written** — so cleanup and writes always happen where nobody is reading. After the pointer
+/// moves, the old build stays around (a connection may still be reading it) and is cleaned up on
+/// the build after next.
 pub(super) fn rebuild(
     project: &Project,
     options: &Build,
@@ -19,8 +20,9 @@ pub(super) fn rebuild(
     turn: usize,
 ) {
     let into = cache.join(turn_dir(turn));
-    // 塞那段刷新脚本是**这一遍成功之后**的事：出不来的那一遍连产物都不是，
-    // 更不该往里面塞东西（那样下一遍 `clean` 会连它一起清掉，白费）
+    // Injecting the refresh script happens **after this build succeeds**: a failed build isn't
+    // even an output artifact, let alone something to inject into (the next `clean` would wipe it
+    // too, wasting the work)
     let result = match build::build_into(project, options, &into) {
         Ok(built) => {
             inject(&into);
@@ -31,34 +33,37 @@ pub(super) fn rebuild(
     match result {
         Ok(built) => {
             build::report(&built);
-            // **挪指针在一切写完之后**：这一条之前，请求读到的还是完整的一遍旧的
+            // **Move the pointer after everything is written**: before this line, requests still
+            // read a complete previous build
             root.point_at(&into);
             http::bump(generation);
             debug!(pages = built.pages, turn, "重出好了");
-            // 再往前那一遍（两遍之前的）没人要了 —— 它可能还被人打开着，
-            // 但那是个已经关掉的响应，删了不影响
+            // The build before that (two turns ago) is no longer needed — it may still be open
+            // somewhere, but that is an already-closed response, so deleting it does no harm
             if turn >= 2 {
                 let _ = std::fs::remove_dir_all(cache.join(turn_dir(turn - 2)));
             }
         }
         Err(message) => {
-            // 出不来就**留在旧页面上**：浏览器那头还连着，下一次好了会自己刷新。
-            // 这一遍半截的产物**不挪指针**（那才是「留在旧页面上」的实现方式），
-            // 下一遍会出在另一个目录里，它自己就没人管了
+            // On failure, **stay on the old page**: the browser is still connected and will refresh
+            // itself once the next build succeeds. This half-written output **does not move the
+            // pointer** (that is how "stay on the old page" is implemented); the next build goes
+            // into a different directory, leaving this one unattended
             warn!(turn, "这一遍出不来：{message}");
         }
     }
 }
 
-/// 第 `turn` 遍出在哪个子目录。只用 ASCII：路径名不参与展示，
-/// 而 `std::env::temp_dir()` 在非 UTF-8 locale 下对非 ASCII 名的解释并不可靠。
+/// Which subdirectory build `turn` goes into. ASCII only: the path name is not displayed, and
+/// `std::env::temp_dir()` does not reliably interpret non-ASCII names under non-UTF-8 locales.
 pub(super) fn turn_dir(turn: usize) -> String {
     format!("turn-{turn}")
 }
 
-/// 往每个页面里塞那段连长连接的脚本
+/// Inject the long-lived connection script into every page
 ///
-/// 找不到 `</body>` 就补在末尾 —— 那说明模板被换过了，而**照样要能用**才是要紧的
+/// If `</body>` is missing, append at the end — that means the template was swapped out, and
+/// **still working** is what matters
 fn inject(site_dir: &Path) {
     let tag = format!(
         "<script data-orionml-version=\"{}\" data-orionml-mode=\"inline\" data-orionml-runtime=\"live-reload\">{}</script>\n",
@@ -88,7 +93,7 @@ fn inject(site_dir: &Path) {
     }
 }
 
-/// 产物里的那些页面（`<键>/index.html` 与根上那一个）
+/// The pages in the output (`<key>/index.html` plus the one at the root)
 pub(super) fn pages_of(site_dir: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let Ok(entries) = std::fs::read_dir(site_dir) else {
@@ -106,7 +111,7 @@ pub(super) fn pages_of(site_dir: &Path) -> Vec<PathBuf> {
             }
             continue;
         }
-        // `assets/` 里不会有页面，不必往下走
+        // `assets/` contains no pages, so no need to descend into it
         if path
             .file_name()
             .is_some_and(|one| one == crate::render::page::ASSET_DIR)

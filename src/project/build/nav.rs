@@ -3,8 +3,9 @@ use crate::project::site::{Site, href, normalize};
 use crate::render::page;
 use crate::render::page::NavLink;
 
-/// 解析后的一项导航。`target` 为空表示它只是分组；有 `children` 时渲染成
-/// 下拉菜单，父项自己的页面入口由渲染层自动补的「概述」子项承担。
+/// A resolved navigation item. An empty `target` means it's just a group; when it has
+/// `children` it renders as a dropdown menu, and the parent's own page entry is provided
+/// by an "Overview" child added automatically by the rendering layer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ResolvedNav {
     pub label: String,
@@ -13,14 +14,17 @@ pub(super) struct ResolvedNav {
     pub children: Vec<ResolvedNav>,
 }
 
-/// 导航栏解析：配置里那几项 + 自动补上的目录按钮，对着站点查好**相对这一页的地址**。
+/// Resolve the navigation: configured entries + the automatically added contents button,
+/// with addresses resolved against the site **relative to this page**.
 ///
-/// 导航是「站点级」的（各页都同一条），只有「哪一项是当前页」随页变 —— 所以这里先
-/// 解析出一份「键 → 目标页键」的树，等到渲染某一页时再配上相对地址与当前项
-/// （见 [`nav_for`]）。
+/// Navigation is "site-level" (the same across pages); only "which item is the current
+/// page" varies per page — so here we first resolve a tree of "key → target page key",
+/// and later, when rendering a page, attach relative addresses and the current item
+/// (see [`nav_for`]).
 ///
-/// 解析不出来的**报错**而不是当红链报：导航是作者手写的配置，写错了该当场知道，
-/// 不该让整站的导航悄悄少一项。
+/// Unresolvable entries **return an error** rather than being reported as broken links:
+/// navigation is hand-written config, so a typo should be caught immediately instead of
+/// silently dropping an item from the whole site's navigation.
 pub(super) fn resolve_nav(
     configured: &[NavEntry],
     toc_key: &str,
@@ -31,7 +35,8 @@ pub(super) fn resolve_nav(
         out.push(resolve_entry(entry, site)?);
     }
 
-    // 目录页：生成的那一页自动在导航末尾补一个按钮，除非作者已经在任何层级指过它
+    // Table-of-contents page: automatically append a button for the generated page at
+    // the end of the navigation, unless the author already references it at any level
     if !toc_key.is_empty() && !contains_target(&out, toc_key) {
         out.push(ResolvedNav {
             label: toc_key.to_string(),
@@ -47,7 +52,7 @@ pub(super) fn resolve_nav(
 fn resolve_entry(entry: &NavEntry, site: &Site) -> Result<ResolvedNav, String> {
     match entry {
         NavEntry::SameName(label) => {
-            // 字符串：显示文字就是「页名」，按 [[名字]] 那套规则找
+            // String: the display text is the "page name", resolved using the [[name]] rules
             let target = resolve_target(label, site).ok_or_else(|| {
                 format!(
                     "nav 里的「{label}」站内没有这样的页 —— 写 `{{ \"{label}\" = \"页的键\" }}` 那样指定"
@@ -104,7 +109,8 @@ fn resolve_entry(entry: &NavEntry, site: &Site) -> Result<ResolvedNav, String> {
     }
 }
 
-/// 把配置里的页键解析成站点里真实存在的页键。错误里带上显示文字，方便定位。
+/// Resolve a page key from config into a page key that actually exists in the site.
+/// Errors include the display label for easy locating.
 fn resolve_key(label: &str, key: &str, site: &Site) -> Result<String, String> {
     let target =
         normalize(key).ok_or_else(|| format!("nav 里 {label:?} → {key:?} 不是个站内页的键"))?;
@@ -115,8 +121,8 @@ fn resolve_key(label: &str, key: &str, site: &Site) -> Result<String, String> {
     Ok(page.key.clone())
 }
 
-/// 按 [[名字]] 那套规则找一个页：键名、或全站唯一叫这名字的页。
-/// 认不出就是 `None`（报错的活交给 [`resolve_nav`]）
+/// Find a page using the [[name]] rules: by key, or by the unique page with that name
+/// across the site. Returns `None` if unrecognized (leave erroring to [`resolve_nav`]).
 pub(super) fn resolve_target(label: &str, site: &Site) -> Option<String> {
     let key = normalize(label)?;
     if let Some(page) = site.by_key(&key) {
@@ -129,17 +135,20 @@ pub(super) fn resolve_target(label: &str, site: &Site) -> Option<String> {
     }
 }
 
-/// 目录页是否已经在树的任意层级出现，避免自动目录按钮重复。
+/// Whether the table-of-contents page already appears at any level of the tree, to avoid
+/// duplicating the automatic contents button.
 fn contains_target(list: &[ResolvedNav], key: &str) -> bool {
     list.iter()
         .any(|item| item.target.as_deref() == Some(key) || contains_target(&item.children, key))
 }
 
-/// 一页的导航：把「站点级」的那棵导航树配上相对地址与当前项。
-/// `from` 是当前页的键（算相对地址用）。
+/// Navigation for one page: attach relative addresses and the current item to the
+/// "site-level" navigation tree.
+/// `from` is the current page's key (used to compute relative addresses).
 ///
-/// 有子项的父项渲染成下拉菜单的标题，本身不落链接；如果它同时有 `target`，
-/// 就在子项开头补一个「概述」（可用 `overview` 改名），否则父页会从导航里消失。
+/// A parent with children renders as a dropdown title with no link of its own; if it also
+/// has a `target`, an "Overview" child is prepended (renamable via `overview`), otherwise
+/// the parent page would disappear from the navigation.
 pub(super) fn nav_for(list: &[ResolvedNav], from: &str, home: &str) -> Vec<NavLink> {
     list.iter().map(|item| nav_link(item, from, home)).collect()
 }
@@ -201,8 +210,10 @@ fn contains_href(list: &[NavLink], href: &str) -> bool {
         .any(|link| link.href == href || contains_href(&link.children, href))
 }
 
-/// 目录页的正文：全站每一页一个链接，配着它的键当说明。
-/// 首页显示站点名（没有站点名就叫「首页」），别的页显示页名
+/// Body of the table-of-contents page: one link for every page in the site, annotated
+/// with its key.
+/// The home page shows the site name (or "Home" if there is none); other pages show the
+/// page name.
 pub(super) fn toc_body(site: &Site, site_name: &str, toc_key: &str) -> String {
     let mut items = String::new();
     for page in site.pages() {

@@ -3,7 +3,7 @@ use crate::support::color::Color;
 use super::text::escape;
 use super::{Canonical, Chrome, NavLink};
 
-/// 标签页上那个小图标。没有就一整行都没有 —— 浏览器自己会画一个
+/// The small tab icon. If absent, there is no line at all — the browser draws one itself
 pub(super) fn icons(favicon: Option<&str>) -> String {
     let Some(href) = favicon else {
         return String::new();
@@ -11,10 +11,11 @@ pub(super) fn icons(favicon: Option<&str>) -> String {
     format!("<link rel=\"icon\" href=\"{}\">", escape(href))
 }
 
-/// `<head>` 里那两样与「这一页是谁」有关的东西。**哪样没配就没有哪样**
+/// The two `<head>` items about "who this page is". **Whichever is not configured is omitted**
 ///
-/// 空字符串的 `content=""` 与一条指向 `/` 的 canonical 都是**有害的**：前者让搜索引擎
-/// 拿一句空话当摘要，后者告诉它「全站只有一页」。所以是「有才写」，不是「写个空的」。
+/// An empty `content=""` and a canonical pointing to `/` are both **harmful**: the former
+/// makes search engines use an empty line as the summary, and the latter tells them "the
+/// whole site has only one page". So the rule is "write it only when present", not "write an empty one".
 pub(super) fn meta(chrome: &Chrome, canonical: &Canonical) -> String {
     let mut lines = Vec::new();
     let description = chrome.description.trim();
@@ -25,7 +26,7 @@ pub(super) fn meta(chrome: &Chrome, canonical: &Canonical) -> String {
         ));
     }
     if let Some(color) = chrome.theme_color {
-        // 浏览器拿它染地址栏（手机上尤其明显）。深浅两份，与顶栏那块底同一个算法
+        // Browsers use it to tint the address bar (especially noticeable on mobile). Light and dark versions use the same algorithm as the top bar background
         lines.push(format!(
             "<meta name=\"theme-color\" content=\"{}\">",
             color.css()
@@ -44,17 +45,20 @@ pub(super) fn meta(chrome: &Chrome, canonical: &Canonical) -> String {
     lines.join("\n")
 }
 
-/// 主题色那几层覆盖：把顶栏那块底与压在它上面的字写进 `:root`。
+/// The theme-color override layers: write the top bar background and the text on it into `:root`.
 ///
-/// **四层与 `orionml.css` 的调色板一模一样**（默认、跟随系统的深色、钉死浅色、钉死深色）——
-/// 少一层就有一页掉回默认蓝：`:root[data-orionml-theme='light']` 的权重比 `:root` 高，
-/// 钉死浅色的页面会把默认值捡回来。
+/// **The four layers match the palette in `orionml.css` exactly** (default, system-following
+/// dark, pinned light, pinned dark) — miss one layer and a page falls back to default blue:
+/// `:root[data-orionml-theme='light']` has higher specificity than `:root`, so a page pinned
+/// to light would pick the default value back up.
 ///
-/// 字色是**构建期**按相对亮度算好的（亮底近黑、暗底白），深色那一档是同一颜色往黑里
-/// 混一档 —— 两样都等不到浏览器去算，CSS 里没有可靠的亮度函数。
+/// The text color is computed at **build time** from relative luminance (near-black on light
+/// backgrounds, white on dark ones), and the dark variant is the same color mixed one step
+/// toward black — neither can wait for the browser to compute them, since CSS has no reliable
+/// luminance function.
 pub(super) fn bar_color_style(color: Option<Color>) -> String {
     let Some(color) = color else {
-        // 没配就没有这一块：那两样变量由 `orionml.css` 的调色板给默认值
+        // If not configured, this block is absent: the palette in `orionml.css` provides defaults for those two variables
         return String::new();
     };
     let dark = color.darkened();
@@ -72,11 +76,13 @@ pub(super) fn bar_color_style(color: Option<Color>) -> String {
     )
 }
 
-/// 顶上那一条。**站点名空且没有导航也没有主题开关就没有顶栏** —— 判据是内容而不是
-/// 「用哪种资源」，于是 `render --full` 那条路不必额外知道自己「不是站点」。
+/// The top bar. **If the site name is empty and there is no navigation and no theme toggle,
+/// there is no top bar** — the criterion is content, not "which kind of asset is used", so
+/// the `render --full` path does not need to know it is "not a site".
 ///
-/// `theme_system` 为真时顶栏右端多一个主题开关。只有站点把主题交给系统时它才出现：
-/// 钉死 `light` / `dark` 的站点没有可切的东西，按钮摆在那儿只会让人以为坏了。
+/// When `theme_system` is true, a theme toggle is added at the right end of the top bar. It
+/// only appears when the site delegates its theme to the system: sites pinned to `light` /
+/// `dark` have nothing to toggle, and a button there would only make people think it is broken.
 pub(super) fn top_bar(chrome: &Chrome, theme_system: bool) -> String {
     let name = chrome.name.trim();
     let has_nav = !chrome.nav.is_empty();
@@ -86,14 +92,14 @@ pub(super) fn top_bar(chrome: &Chrome, theme_system: bool) -> String {
     let mut inner = String::new();
     let mut actions = String::new();
     if !name.is_empty() {
-        // 图标与站点名**合成一组**（`.orionml-bar__brand`）：flex 按基线对齐时，一张图
-        // 与一行字坐在同一条基线上才对得齐 —— 摊成两个 flex 项的话，图得单独调
-        // `align-self`，而那个偏移量取决于字号与图的大小，改样式就得回来改这里
+        // **Group the logo and site name together** (`.orionml-bar__brand`): when flex aligns
+        // by baseline, an image and a line of text must sit on the same baseline to line up —
+        // as two flex items, the image would need its own `align-self`, and that offset depends
+        // on the font size and image size, so changing styles would require coming back here
         let logo = chrome.logo.trim();
         let mut brand = String::new();
         if !logo.is_empty() {
-            // `alt` 留空：站点名就在旁边，图是**装饰** —— 读屏软件读一遍「图标」是
-            // 把同一句话说两遍
+            // Leave `alt` empty: the site name is right next to it, and the image is **decorative** — a screen reader reading "icon" would say the same thing twice
             brand.push_str(&format!(
                 "<img class=\"orionml-bar__logo\" src=\"{}\" alt=\"\">",
                 escape(logo)
@@ -113,7 +119,7 @@ pub(super) fn top_bar(chrome: &Chrome, theme_system: bool) -> String {
                 escape(description)
             ));
         }
-        // 仓库链接：协议只认 http/https —— 配置里写个 `javascript:` 就点一下执行一段
+        // Repository link: only http/https protocols are accepted — a `javascript:` in the config could execute code on click
         if let Some(url) = web_url(chrome.repo_url.trim()) {
             actions.push_str(&format!(
                 "<a class=\"orionml-bar__repo\" href=\"{}\" rel=\"noopener\">仓库</a>",
@@ -122,8 +128,9 @@ pub(super) fn top_bar(chrome: &Chrome, theme_system: bool) -> String {
         }
     }
     if theme_system {
-        // 顶栏右端是**一组**动作：给主题开关留位置，也让仓库链接与它共用一条
-        // 右对齐的槽。没有仓库链接时，开关自己也能被推到右边。
+        // The right end of the top bar is **one group** of actions: it makes room for the
+        // theme toggle and lets the repository link share a right-aligned slot with it.
+        // Without a repository link, the toggle can still be pushed to the right.
         actions.push_str(theme_toggle());
     }
     if !actions.is_empty() {
@@ -136,7 +143,7 @@ pub(super) fn top_bar(chrome: &Chrome, theme_system: bool) -> String {
     } else {
         format!("<div class=\"orionml-bar__inner\">\n{inner}\n</div>\n")
     };
-    // 导航那一行：顶栏下面，mkdocs-material 的 tabs 那个位置
+    // The navigation row: below the top bar, where mkdocs-material puts its tabs
     let nav = nav_bar(chrome);
     if top.is_empty() && nav.is_empty() {
         return String::new();
@@ -144,11 +151,12 @@ pub(super) fn top_bar(chrome: &Chrome, theme_system: bool) -> String {
     format!("<div class=\"orionml-bar\">\n{top}{nav}</div>")
 }
 
-/// 顶栏右端的主题开关。**只在站点主题为 `system` 时生成**（调用方判）。
+/// The theme toggle at the right end of the top bar. **Generated only when the site theme is
+/// `system`** (decided by the caller).
 ///
-/// 两个图标都不带文字：太阳/月亮用 CSS 的 `mask` 画，颜色跟着 `currentColor`
-/// 走；读屏软件读的是 `aria-label`。按钮本身不带行为，点击逻辑在 `orionml.js` 里，
-/// 这样没有脚本时它至少不会假装能切。
+/// Neither icon has text: the sun/moon are drawn with CSS `mask`, and their color follows
+/// `currentColor`; screen readers read `aria-label`. The button itself has no behavior — the
+/// click logic lives in `orionml.js`, so without scripts it at least does not pretend to toggle.
 fn theme_toggle() -> &'static str {
     "<button class=\"orionml-theme-toggle\" type=\"button\" data-orionml-theme-toggle \
      aria-label=\"切换深浅色主题\" title=\"切换深浅色主题\">\
@@ -157,13 +165,16 @@ fn theme_toggle() -> &'static str {
      </button>"
 }
 
-/// 导航栏：顶层是 `ul`，叶子是链接，带子项的用原生 `<details>` 做下拉菜单。
+/// The navigation bar: a top-level `ul`, links for leaves, and native `<details>` dropdowns
+/// for items with children.
 ///
-/// 不用自定义 `div` + JS：`<details>` 自带开合、键盘与读屏语义，禁用 JS 也能用。
-/// 当前页那一个只多一个 `aria-current="page"` —— 那是回答读屏软件的「你在这儿」，
-/// **不带任何样式**，于是 `site.css` 里也就没有 `.orionml-nav__link--active` 那条规则。
+/// No custom `div` + JS: `<details>` provides open/close, keyboard, and screen-reader
+/// semantics out of the box, and works with JS disabled. The current page only adds
+/// `aria-current="page"` — that answers the screen reader's "you are here" and **carries no
+/// styling**, so `site.css` has no `.orionml-nav__link--active` rule either.
 ///
-/// 父项不落链接：它同时有页面和子项时，`nav_for` 已经在子项开头补了「概述」。
+/// Parent items are not links: when an item has both a page and children, `nav_for` has
+/// already added an "Overview" entry at the start of its children.
 pub(super) fn nav_bar(chrome: &Chrome) -> String {
     if chrome.nav.is_empty() {
         return String::new();
@@ -207,15 +218,15 @@ fn nav_item(item: &NavLink, out: &mut String) {
     ));
 }
 
-/// 底栏右端「由 oriondocs 生成」的署名，其中 oriondocs 链接到生成器仓库
+/// The "generated by oriondocs" credit at the right end of the bottom bar, where oriondocs links to the generator repository
 const MADE_BY: &str = "<span class=\"orionml-foot__made\">由 <a href=\"https://github.com/UntilMarsAgain/oriondocs\" rel=\"noopener\">oriondocs</a> 生成</span>";
 
-/// 底下那一条。**没写 copyright 就没有底栏** —— 与 mkdocs 一个规矩：
-/// 空的那句不必摆在那儿。
+/// The bottom bar. **No copyright means no bottom bar** — the same rule as mkdocs:
+/// there is no need to show an empty line.
 ///
-/// 有 `copyright_html` 时直接输出那段已解析的 HTML（于是 `footer` 里能写
-/// `::note`、`[[内部链接]]`、`**粗体**` 之类的 orionml 语法），没有就退回到
-/// 原始 `copyright` 字段（只做 HTML 转义，当纯文本）。
+/// When `copyright_html` is present, output that already-parsed HTML directly (so `footer`
+/// can use orionml syntax such as `::note`, `[[internal links]]`, `**bold**`), otherwise
+/// fall back to the raw `copyright` field (HTML-escaped only, treated as plain text).
 pub(super) fn bottom_bar(chrome: &Chrome) -> String {
     if let Some(html) = &chrome.copyright_html {
         return format!(
@@ -236,7 +247,7 @@ pub(super) fn bottom_bar(chrome: &Chrome) -> String {
     )
 }
 
-/// 只认能点开一个网页的协议（`javascript:` 之类不该能进 `href`）
+/// Accept only protocols that can open a web page (`javascript:` and the like must not get into `href`)
 pub(super) fn web_url(value: &str) -> Option<&str> {
     let lowered = value.to_ascii_lowercase();
     (lowered.starts_with("http://") || lowered.starts_with("https://")).then_some(value)

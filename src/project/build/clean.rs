@@ -3,20 +3,23 @@ use std::path::{Component, Path, PathBuf};
 use crate::project::{Project, shown};
 use tracing::debug;
 
-/// 出到最终目录**同级的临时目录**：同一个文件系统，`rename` 才是原子的。
+/// Build into a **temporary directory alongside the final directory**: on the same
+/// filesystem, `rename` is atomic.
 pub(super) fn staging_dir(site_dir: &Path) -> Result<PathBuf, String> {
     let parent = site_dir
         .parent()
         .ok_or_else(|| format!("site_dir（{}）没有上一级目录", shown(site_dir)))?;
-    // 名字只用 ASCII、也不带产物目录名：`build_dir` 可以由用户写成中文，
-    // 但临时目录不参与展示，没必要跟着它一起变成非 ASCII。
+    // Use only ASCII in the name and don't include the output directory name: `build_dir`
+    // may be written in Chinese by the user, but the temporary directory isn't shown to
+    // anyone, so there's no need for it to become non-ASCII too.
     Ok(parent.join(format!(".oriondocs-tmp-{}", std::process::id())))
 }
 
-/// 把出好的临时目录换成正式目录。
+/// Swap the built temporary directory into the final directory.
 ///
-/// 顺序：旧目录先改名到备份 → 临时目录改名到正式 → 删备份。第二步失败时把
-/// 备份改回去，于是「失败」不会留下半个站点，也不会把旧站点弄丢。
+/// Order: rename the old directory to a backup → rename the temporary directory to the
+/// final location → delete the backup. If the second step fails, rename the backup back,
+/// so a "failure" never leaves half a site or loses the old site.
 pub(super) fn swap_into_place(staging: &Path, site_dir: &Path) -> Result<(), String> {
     if !staging.is_dir() {
         return Err(format!("临时产物目录不在（{}）", shown(staging)));
@@ -33,7 +36,7 @@ pub(super) fn swap_into_place(staging: &Path, site_dir: &Path) -> Result<(), Str
             .map_err(|error| format!("挪不开旧站点 {}：{error}", shown(site_dir)))?;
     }
     if let Err(error) = std::fs::rename(staging, site_dir) {
-        // 换名失败：把旧站点挪回去，再报错
+        // Rename failed: move the old site back, then return the error
         if had_old {
             let _ = std::fs::rename(&backup, site_dir);
         }
@@ -48,7 +51,7 @@ pub(super) fn swap_into_place(staging: &Path, site_dir: &Path) -> Result<(), Str
     Ok(())
 }
 
-/// 删一个文件或目录；不关心它是什么、也不在意它已经不在了
+/// Delete a file or directory; don't care what it is or whether it no longer exists
 pub(super) fn remove_any(path: &Path) {
     if path.is_dir() {
         let _ = std::fs::remove_dir_all(path);
@@ -57,18 +60,22 @@ pub(super) fn remove_any(path: &Path) {
     }
 }
 
-/// `build` 的最终目录校验：整目录替换比 `--clean` 更不能删错地方。
+/// Final-directory checks for `build`: replacing an entire directory makes it even more
+/// important not to delete the wrong place than with `--clean`.
 ///
-/// **`site_dir` 是配置里的一行字**，打错一个字就可能让这条命令去删整个项目 ——
-/// 甚至去删项目外面的一整个目录。所以这里不是「检查一下」，而是：
+/// **`site_dir` is a single line in the config**; one typo could make this command
+/// delete an entire project — or even an entire directory outside the project. So this
+/// isn't a casual "check"; it enforces:
 ///
-/// - 默认**必须**严格位于项目根之内，且不能是正文/模板目录或它们的子目录；
-/// - 无论谁调用，都不能是项目根、正文、模板的**祖先**，不能是 `/`、`$HOME`、
-///   系统临时目录本身；
-/// - 比较之前先做词法归一 + 已存在部分的符号链接解析；比较的是真路径，不是字面。
+/// - By default it **must** be strictly inside the project root, and must not be the
+///   content/template directory or a subdirectory of either;
+/// - Regardless of who calls it, it must not be an **ancestor** of the project root,
+///   content, or templates, nor `/`, `$HOME`, or the system temporary directory itself;
+/// - Before comparing, normalize lexically and resolve symlinks for existing parts;
+///   compare real paths, not literal ones.
 ///
-/// `allow_outside` 只给 `serve` 用（它出到系统临时目录里的预览缓存）。命令行
-/// 上的 `build` 永远拿不到这个开关。
+/// `allow_outside` is only for `serve` (which builds a preview cache inside the system
+/// temporary directory). The command-line `build` can never get this switch.
 pub(super) fn check_clean(
     project: &Project,
     site_dir: &Path,
@@ -98,7 +105,7 @@ pub(super) fn check_clean(
         }
     }
 
-    // 这几种位置，就算调用方允许「项目外」也不该清。
+    // These locations should not be cleaned even if the caller allows "outside the project".
     if site_dir.parent().is_none() {
         return Err(format!(
             "site_dir（{}）是根目录，拒绝替换",
@@ -124,7 +131,7 @@ pub(super) fn check_clean(
     Ok(())
 }
 
-/// 先验再删：`serve` 的临时目录与 `build_into` 的直写路径都走这里
+/// Verify before deleting: both `serve`'s temporary directory and `build_into`'s direct-write path go through here
 pub(super) fn clean(project: &Project, site_dir: &Path, allow_outside: bool) -> Result<(), String> {
     check_clean(project, site_dir, allow_outside)?;
     if site_dir.exists() {
@@ -135,11 +142,11 @@ pub(super) fn clean(project: &Project, site_dir: &Path, allow_outside: bool) -> 
     Ok(())
 }
 
-/// 词法归一 + 已存在部分的符号链接解析。
+/// Lexical normalization + symlink resolution for the existing portion.
 ///
-/// `a/../b` 与 `b` 要比较成同一个东西；`build` 是指向别处的符号链接时，
-/// 也要按它真正指向的地方比较。不存在的尾部按字面接回去 —— 那正是
-/// `build` 要建出来的目录。
+/// `a/../b` and `b` must compare as the same thing; when `build` is a symlink pointing
+/// elsewhere, compare by where it actually points. Non-existent trailing components are
+/// appended literally — that is exactly the directory `build` is going to create.
 pub(super) fn real_path(path: &Path) -> PathBuf {
     let absolute = if path.is_absolute() {
         path.to_path_buf()
@@ -158,7 +165,7 @@ pub(super) fn real_path(path: &Path) -> PathBuf {
             other => lexical.push(other.as_os_str()),
         }
     }
-    // 已存在的最深一层做 canonicalize，剩下的尾部接回去
+    // Canonicalize the deepest existing layer, then append the remaining tail
     let mut probe = lexical.clone();
     let mut tail: Vec<std::ffi::OsString> = Vec::new();
     while !probe.exists() {

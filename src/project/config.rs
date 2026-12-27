@@ -1,193 +1,196 @@
-//! `oriondocs.toml`：项目里那几样「东西在哪、站点叫什么」。
+//! `oriondocs.toml`: the handful of project settings for "where things live and what the site is called".
 //!
-//! 字段是**扁平**的（不像 mkdocs 那样分 `[project]` / `[build]` 两张表）：一份配置
-//! 要读的次数屈指可数，分表只多一次缩进。
+//! The fields are **flat** (unlike mkdocs, which splits them into `[project]` / `[build]`
+//! tables): a config is only read a handful of times, and extra tables just add indentation.
 //!
-//! `deny_unknown_fields` 是有意的 —— 拼错一个键（`pages_dir` 写成 `page_dir`）在**解析**
-//! 时就该说，而默默用默认值的后果是「目录是空的」这种很难查的现象。
+//! `deny_unknown_fields` is intentional — a typo in a key (`pages_dir` written as `page_dir`)
+//! should be reported at **parse** time, while silently falling back to a default leads to
+//! hard-to-diagnose symptoms like "the directory is empty".
 //!
-//! 字段分三类：
-//! - **必填**：`site_name`、`pages_dir`、`templates_dir`、`build_dir`、`index`，都不允许空串；
-//! - **可选**：`site_description`、`lang`、`base_url`、`repo_url`、`favicon`、`logo`、`footer`、`override_dir`，
-//!   不填写或写空串都等于不提供，各自的功能也就没有；
-//! - **有默认值**：`theme` 默认 `system`，`theme_color` 默认 `#2f6fd0`，
-//!   `max_template_depth` 默认 64；
-//! - **无功能**：`extra_css`、`extra_js`、`nav`、`toc`，不写就空/不生成。
+//! The fields fall into four categories:
+//! - **Required**: `site_name`, `pages_dir`, `templates_dir`, `build_dir`, `index`; none may be an empty string;
+//! - **Optional**: `site_description`, `lang`, `base_url`, `repo_url`, `favicon`, `logo`, `footer`, `override_dir`;
+//!   omitting them or writing an empty string both mean "not provided", and their respective features are off;
+//! - **With defaults**: `theme` defaults to `system`, `theme_color` defaults to `#2f6fd0`,
+//!   `max_template_depth` defaults to 64;
+//! - **No-op**: `extra_css`, `extra_js`, `nav`, `toc`; when omitted they are empty / not generated.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use tracing::debug;
 
-// 只**读** `oriondocs.toml`，从不往回写（`oriondocs init` 拷的是骨架目录，不是序列化一份配置）
+// Only **reads** `oriondocs.toml`, never writes back (`oriondocs init` copies a skeleton directory, it does not serialize a config)
 use serde::Deserialize;
 
-/// 配置文件名
+/// Config file name
 pub const FILE_NAME: &str = "oriondocs.toml";
 
-/// 一份项目配置。路径都是**相对项目根**的（项目根 = 有这份文件的那一层）。
+/// A project configuration. All paths are **relative to the project root** (the directory containing this file).
 ///
-/// 字段顺序与 `oriondocs.toml` 里的写法一致，方便对照。
+/// Field order matches the layout in `oriondocs.toml` for easy comparison.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
-    /// 站点名，进 `<title>`（`页面名 —— 站点名`）。**必填**，不能为空。
+    /// Site name, used in `<title>` (`Page name —— Site name`). **Required**, cannot be empty.
     pub site_name: String,
 
-    /// 一句话说明，进 `<meta name="description">`（也是搜索结果里那段话）。
-    /// 不填写就不提供、不显示。
+    /// A one-sentence description, used in `<meta name="description">` (and that snippet in search results).
+    /// If omitted, it is not provided or displayed.
     pub site_description: Option<String>,
 
-    /// 站点语言，进 `<html lang>`。不填写就不提供。
+    /// Site language, used in `<html lang>`. If omitted, it is not provided.
     pub lang: Option<String>,
 
-    /// 站点在网上的**绝对**地址，如 `https://example.github.io/repo/`。
+    /// The site's **absolute** address on the web, such as `https://example.github.io/repo/`.
     ///
-    /// 写了就出 `<link rel="canonical">`，而**页内链接一律仍是相对的** ——
-    /// 相对地址让整站能挂到任意子路径下；`base_url` 只回答「你在网上哪儿」那
-    /// 一件事（给搜索引擎、给分享用的那个绝对地址）。
+    /// Providing it emits `<link rel="canonical">`, while **all in-page links remain relative** —
+    /// relative addresses let the whole site live under any subpath; `base_url` only answers
+    /// the single question "where are you on the web" (the absolute address for search engines and sharing).
     ///
-    /// 末尾那个 `/` 会在需要时补上。不写就没有 `canonical` —— 本地预览、
-    /// 或者只是想 `build` 出来看看的人，不必先想这件事。
+    /// A trailing `/` is added when needed. If omitted, there is no `canonical` — local previews,
+    /// or anyone who just wants to run `build` and take a look, need not think about it upfront.
     pub base_url: Option<String>,
 
-    /// 站点的仓库地址，没有时可不填写。
+    /// The site's repository URL; may be omitted if there is none.
     pub repo_url: Option<String>,
 
-    /// 标签页上那个小图标（favicon）。**相对项目根**，不是相对 pages/。
-    /// 不写就没有那个 `<link>`，浏览器自己画一个
+    /// The small icon on the browser tab (favicon). **Relative to the project root**, not to pages/.
+    /// If omitted, there is no `<link>` and the browser draws its own icon
     pub favicon: Option<PathBuf>,
 
-    /// 顶栏里、站点名**旁边**那个图标。**相对项目根** —— 与 `favicon` 同一条路：
-    /// 读进来、拷进产物的 `assets/`、页面上按各自深度给相对地址。
+    /// The icon in the header bar **next to** the site name. **Relative to the project root** — same path as `favicon`:
+    /// read in, copied into the output's `assets/`, and given a relative URL per page depth.
     ///
-    /// **与 `favicon` 是两件事，不写就各是各的**：favicon 是浏览器标签页上那一枚
-    /// 小方块（尺寸固定、离得远），logo 是站在站点名旁边、要看清的那个图。常见做法
-    /// 是两个都指向同一张图（`logo = favicon = "assets/logo.svg"`），但不必如此。
+    /// **It is separate from `favicon`; if omitted, each stands on its own**: the favicon is that
+    /// little square on the browser tab (fixed size, seen from afar), while the logo sits next to the
+    /// site name and needs to be legible. A common setup is pointing both at the same image
+    /// (`logo = favicon = "assets/logo.svg"`), but they need not match.
     ///
-    /// 不写就没有那个 `` —— 顶栏只是少了它，其余一字不变。
+    /// If omitted, there is no `` — the header bar simply lacks it, and nothing else changes.
     pub logo: Option<PathBuf>,
 
-    /// 底栏那句话。**不填写就没有底栏**（与 mkdocs 的 `copyright` 一个意思）。
+    /// The footer line. **If omitted, there is no footer** (same idea as mkdocs' `copyright`).
     pub footer: Option<String>,
 
-    /// 正文文件夹（必填）：扫描这个目录，`.md` 与 `.orionml` 都算页面。
+    /// Content directory (required): this directory is scanned, and both `.md` and `.orionml` count as pages.
     pub pages_dir: PathBuf,
 
-    /// 模板文件夹（必填）：`<目录>/<名字>.orionml` 是一页，`::名字` 从这里取。
+    /// Templates directory (required): `<dir>/<name>.orionml` is a page, `::name` resolves from here.
     pub templates_dir: PathBuf,
 
-    /// 用户模板最多嵌套多少层。不写就是 64；`0` 会让模板全部停在第一层。
+    /// Maximum nesting depth for user templates. Defaults to 64 if omitted; `0` stops all templates at the first level.
     #[serde(default = "default_max_template_depth")]
     pub max_template_depth: usize,
 
-    /// 站点输出文件夹（必填）：`oriondocs build` 写在这里。
+    /// Site output directory (required): `oriondocs build` writes here.
     pub build_dir: PathBuf,
 
-    /// 首页的页键（必填）：这一页会落在站点根的 `index.html`，
-    /// 别的页靠 `[[键]]` 指回来。它必须是 `pages_dir` 里真实存在的一页。
+    /// The home page's page key (required): this page is written to the site root's `index.html`,
+    /// and other pages refer back to it via `[[key]]`. It must be a page that actually exists in `pages_dir`.
     pub index: String,
 
-    /// **覆盖层目录**：build 完成后，把这个目录里的东西原样拷到产物里。
-    /// 重复就覆盖 —— 可以往里放 `CNAME`、自定义 `robots.txt`、把某页换成手写的 HTML……
-    /// 不填写就没有覆盖层。相对项目根。
+    /// **Override layer directory**: after build completes, copy everything in this directory verbatim into the output.
+    /// Existing files are overwritten — useful for `CNAME`, a custom `robots.txt`, replacing a page with hand-written HTML……
+    /// If omitted, there is no override layer. Relative to the project root.
     pub override_dir: Option<PathBuf>,
 
-    /// 整页的主题：`light` / `dark` 是钉死，`system` 是**跟随系统**。
-    /// 不提供则为 `system`。
+    /// Whole-page theme: `light` / `dark` are fixed, `system` **follows the system**.
+    /// If not provided, it is `system`.
     #[serde(default = "default_theme")]
     pub theme: String,
 
-    /// 顶栏那块底的**主题色**，十六进制：`theme_color = "#2f6fd0"`（`#rgb` 也认）。
+    /// The header background's **theme color**, in hex: `theme_color = "#2f6fd0"` (`#rgb` is also accepted).
     ///
-    /// 顶栏是**一整块有色的底**（站点名那一行与它下面的导航），压在它上面的字由这个
-    /// 颜色当场算（亮底配近黑字、暗底配白字），深色下再自动压暗一档 —— 亮块在暗页面
-    /// 上是一条刺眼的亮带。
+    /// The header is **one solid colored area** (the site name row and the navigation below it), and the
+    /// text on top of it is computed on the fly from this color (light backgrounds get near-black text,
+    /// dark backgrounds get white text), then darkened one step in dark mode — a bright block on a dark page
+    /// is a glaring bright band.
     ///
-    /// 不提供则为 `#2f6fd0`。
+    /// If not provided, it is `#2f6fd0`.
     #[serde(default = "default_theme_color")]
     pub theme_color: String,
 
-    /// 附加的 CSS，按给定次序接在默认样式之后。
+    /// Additional CSS, appended after the default styles in the given order.
     #[serde(default)]
     pub extra_css: Vec<PathBuf>,
 
-    /// 附加的 JS，按给定次序接在默认脚本之后。
+    /// Additional JS, appended after the default scripts in the given order.
     #[serde(default)]
     pub extra_js: Vec<PathBuf>,
 
-    /// 导航栏：顶栏下面那一行链接，mkdocs 的 `nav` 那套写法。
+    /// Navigation bar: the row of links below the header, in mkdocs' `nav` style.
     ///
-    /// 每一项可以是字符串（显示文字，指「全站唯一叫这个名字的页」）、
-    /// 旧写法单项表（显示文字 → 站内页的键），或带 `label`/`page`/`children`
-    /// 的表（下拉/多级菜单）。例如：
+    /// Each entry can be a string (the display text, referring to "the single site-wide page with this name"),
+    /// the legacy single-entry table (display text → page key), or a table with `label`/`page`/`children`
+    /// (dropdown / multi-level menu). For example:
     ///
     /// ```toml
     /// nav = [
-    ///   "首页",
-    ///   { label = "指南", page = "指南/入门", children = [
-    ///     { label = "安装", page = "指南/安装" },
+    ///   "Home",
+    ///   { label = "Guide", page = "guide/getting-started", children = [
+    ///     { label = "Install", page = "guide/install" },
     ///   ] },
     /// ]
     /// ```
     ///
-    /// 站内页的键就是 `pages/` 下的路径（不带后缀）；`index` 是首页。
-    /// 不填写就没有那一行。
+    /// Page keys are paths under `pages/` (without the extension); `index` is the home page.
+    /// If omitted, there is no navigation row.
     #[serde(default)]
     pub nav: Vec<NavEntry>,
 
-    /// 目录页的名字（键）。`oriondocs build` 会额外生成一页「页面清单」——
-    /// 列出全站每一页，并自动在导航栏末尾加一个按钮指过去。
-    /// 不填写就不生成。
+    /// The table-of-contents page name (key). `oriondocs build` additionally generates a "page list" page —
+    /// it lists every page on the site and automatically adds a button at the end of the navigation bar linking to it.
+    /// If omitted, it is not generated.
     pub toc: Option<String>,
 }
 
-/// 导航栏里的一项。三种写法：
+/// An entry in the navigation bar. Three forms:
 ///
-/// - 纯字符串：`"首页"` —— 显示文字是「首页」，指全站**唯一**叫这个名字的页
-///   （按 `[[名字]]` 那套规则找：键名、或全站唯一的文件名）；
-/// - 表（可带子项）：
+/// - A plain string: `"Home"` — display text is "Home", referring to the **unique** site-wide page with that name
+///   (found using the same `[[name]]` rules: key name, or a site-wide unique file name);
+/// - A table (optionally with children):
 ///   ```toml
-///   { label = "指南", page = "指南/入门", children = [
-///     { label = "安装", page = "指南/安装" },
+///   { label = "Guide", page = "guide/getting-started", children = [
+///     { label = "Install", page = "guide/install" },
 ///   ] }
 ///   ```
-///   `page` 可省略，省略时只当下拉分组；`children` 可省略，省略时就是普通链接。
-///   `overview` 可覆盖父项自动补的「概述」子项文字；
-/// - 旧写法单项表：`{ "指南" = "指南/入门" }` —— 显示文字是「指南」，
-///   指 `pages/指南/入门`。仍然支持，但新配置建议用上面的 `label`/`page`。
+///   `page` may be omitted, in which case it is just a dropdown group; `children` may be omitted, in which case it is a normal link.
+///   `overview` can override the text of the "Overview" child automatically added to the parent entry;
+/// - Legacy single-entry table: `{ "Guide" = "guide/getting-started" }` — display text is "Guide",
+///   referring to `pages/guide/getting-started`. Still supported, but new configs should use `label`/`page` above.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum NavEntry {
-    /// 字符串：显示文字 = 站内页的名字（全站唯一）
+    /// String: display text = the page's name (site-wide unique)
     SameName(String),
-    /// 带 label/page/children 的表：下拉菜单与多级菜单
+    /// Table with label/page/children: dropdown menus and multi-level menus
     Node(NavNode),
-    /// 旧写法单项表：显示文字 → 站内页的键
+    /// Legacy single-entry table: display text → page key
     Named(BTreeMap<String, String>),
 }
 
-/// 一项带结构的导航。`label` 是必须的；`page` 是这一项自己指向的页；
-/// `children` 是下拉/多级子项。父项有 `page` 又有 `children` 时，渲染层会自动
-/// 在菜单顶部补一个「概述」链到父页，避免父页从导航里消失。
+/// A structured navigation entry. `label` is required; `page` is the page this entry itself points to;
+/// `children` are the dropdown/multi-level sub-entries. When a parent has both `page` and `children`, the renderer
+/// automatically adds an "Overview" item at the top of the menu linking to the parent page, so the parent page does not disappear from navigation.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct NavNode {
-    /// 显示文字
+    /// Display text
     pub label: String,
-    /// 这一项指向的站内页键；省略表示它只是分组
+    /// The site page key this entry points to; omitted means it is just a group
     #[serde(default)]
     pub page: Option<String>,
-    /// 自动补的「概述」子项的文字；只在同时有 page 与 children 时有意义
+    /// Text for the automatically added "Overview" child; only meaningful when both page and children are present
     #[serde(default)]
     pub overview: Option<String>,
-    /// 下拉/多级子项
+    /// Dropdown/multi-level sub-entries
     #[serde(default)]
     pub children: Vec<NavEntry>,
 }
 
-/// `Default` 与 serde 的那些 `default = …` 是**同一批**函数 ——
-/// 两边各写一份的话，「读一份空配置」与「`Config::default()`」会给出不同的答案，
-/// 而那种差异只在测试里显形。
+/// `Default` and serde's `default = …` functions are the **same set** —
+/// writing each twice would make "deserializing an empty config" and "`Config::default()`" give different answers,
+/// and that discrepancy would only show up in tests.
 impl Default for Config {
     fn default() -> Self {
         Config {
@@ -247,12 +250,12 @@ fn default_theme_color() -> String {
     "#2f6fd0".to_string()
 }
 
-/// `theme` 认的三个取值，与 `render --theme` 同一套。
-/// `system` 不是一种配色，是「跟着系统走」
+/// The three accepted values for `theme`, the same set as `render --theme`.
+/// `system` is not a color scheme; it means "follow the system"
 pub const THEMES: [&str; 3] = ["system", "light", "dark"];
 
 impl Config {
-    /// 读一份配置。读不了或写错了就说清是**哪一处**写错了
+    /// Load a config. If it cannot be read or is malformed, say clearly **where** it is wrong
     pub fn load(root: &Path) -> Result<Config, String> {
         let path = root.join(FILE_NAME);
         let meta = std::fs::symlink_metadata(&path)
@@ -274,9 +277,9 @@ impl Config {
         Ok(config)
     }
 
-    /// 把「写了空串」归一为「没写」：空串等于不填写。
+    /// Normalize "written as an empty string" to "not written": an empty string equals omission.
     ///
-    /// 有默认值的两项（`theme` / `theme_color`）空串也回落默认值。
+    /// For the two fields with defaults (`theme` / `theme_color`), an empty string also falls back to the default.
     fn normalize(&mut self) {
         fn clean(value: &mut Option<String>) {
             if value.as_deref().is_some_and(|text| text.trim().is_empty()) {
@@ -310,12 +313,12 @@ impl Config {
         }
     }
 
-    /// 配置里的每条路径都必须落在项目根里面。`pages_dir` / `templates_dir` /
-    /// `build_dir` 是项目内容，`favicon` / `logo` / 覆盖层 / 附加样式也一样；
-    /// 绝对路径、`..` 和符号链接都可能把构建读到项目外面去。
+    /// Every path in the config must stay inside the project root. `pages_dir` / `templates_dir` /
+    /// `build_dir` are project content, as are `favicon` / `logo` / the override layer / extra assets;
+    /// absolute paths, `..`, and symlinks could all make the build read outside the project.
     ///
-    /// 与 [`Config::check`] 分开：那个只做不依赖文件系统的格式校验，测试与
-    /// `oriondocs init` 的骨架都可以单独用。
+    /// Kept separate from [`Config::check`]: that one only does filesystem-independent format validation,
+    /// so tests and the `oriondocs init` skeleton can use it on its own.
     pub fn check_paths(&self, root: &Path) -> Result<(), String> {
         for (what, path) in [
             ("pages_dir", Some(&self.pages_dir)),
@@ -337,10 +340,10 @@ impl Config {
         Ok(())
     }
 
-    /// 能在解析时查出来的错就在解析时查 —— 「主题只能是那三个值」这种事，
-    /// 不该等到 `build` 跑了一半才发现。
+    /// Catch errors at parse time whenever possible — something like "the theme must be one of those three values"
+    /// should not wait until `build` is halfway done to surface.
     pub fn check(&self) -> Result<(), String> {
-        // 必填字段不能为空
+        // Required fields cannot be empty
         if self.site_name.trim().is_empty() {
             return Err("site_name 不能为空".to_string());
         }
@@ -362,17 +365,18 @@ impl Config {
             return Err("max_template_depth 至少是 1".to_string());
         }
 
-        // 可选字段里，空串等于不填写：统一把空串当成 None（在使用时统一处理，
-        // 这里只做格式校验）
+        // For optional fields, an empty string equals omission: handle empty strings as None uniformly
+        // when used; here we only do format validation
         if !THEMES.contains(&self.theme.as_str()) {
             return Err(format!(
                 "theme 只能是 system、light 或 dark，写成了「{}」",
                 self.theme
             ));
         }
-        // 主题色要在**构建期**算出字色与深色那一档，所以只认十六进制 —— 名字与函数
-        // 写法能塞进字符串的东西比颜色多，而这个值要落进 `<style>` 与 `<meta>`。
-        // 坏值会在整站的顶栏上现形，报错该在这儿而不是渲染到一半时
+        // The theme color is used at **build time** to compute the text color and dark-mode variant,
+        // so only hex is accepted — names and function syntax can put more into the string than just a color,
+        // and this value ends up in `<style>` and `<meta>`.
+        // A bad value would show up across the whole site's header, so the error belongs here, not halfway through rendering
         if crate::support::color::Color::parse(&self.theme_color).is_none() {
             return Err(format!(
                 "theme_color 得是十六进制颜色，如 \"#2f6fd0\"（#rgb 与 #rrggbb 都行），\
@@ -380,8 +384,8 @@ impl Config {
                 self.theme_color
             ));
         }
-        // 协议只认 http/https —— 配错了的话 canonical 就是一个坏地址，
-        // 而这类错误在产物里完全看不出来（只是搜索引擎不认）
+        // Only http/https schemes are accepted — misconfigured, the canonical would be a bad address,
+        // and this kind of error is completely invisible in the output (search engines just ignore it)
         if let Some(url) = &self.base_url {
             let trimmed = url.trim();
             if !trimmed.is_empty()
@@ -393,10 +397,10 @@ impl Config {
                 ));
             }
         }
-        // 导航里每一项都得「看得懂」：空文字、空 page、既无 page 又无 children
-        // 都会被导航渲染吞掉，报错该在这里而不是等到站点少一项
+        // Every navigation entry must be understandable: empty text, an empty page, or neither page nor children
+        // would all be swallowed by navigation rendering; the error belongs here rather than after the site is missing an item
         check_nav(&self.nav)?;
-        // 目录页的键也会变成产物路径；在这里先说，不要等到 build 到一半
+        // The table-of-contents key also becomes an output path; report it here, not halfway through build
         if let Some(toc) = self
             .toc
             .as_deref()
@@ -409,7 +413,7 @@ impl Config {
     }
 }
 
-/// 递归校验 `nav`：旧写法只验「一项、两头非空」，新写法还要验菜单结构。
+/// Recursively validate `nav`: the legacy form only checks "one entry, neither side empty"; the new form also checks menu structure.
 fn check_nav(entries: &[NavEntry]) -> Result<(), String> {
     for entry in entries {
         match entry {
@@ -470,15 +474,15 @@ mod tests {
     use crate::project::SITE;
     use include_dir::File;
 
-    /// 骨架里的 `site-template/oriondocs.toml` 必须真的能被读回来 —— 它是刚 init 出来的项目的配置，
-    /// 而写坏它要等到用户 `oriondocs init` 之后才发作
+    /// The skeleton's `site-template/oriondocs.toml` must actually load back — it is the config of a freshly initialized project,
+    /// and breaking it would only surface after the user runs `oriondocs init`
     #[test]
     fn the_skeleton_config_parses_and_says_what_it_says() {
         let text = SITE
             .get_file(FILE_NAME)
             .and_then(File::contents_utf8)
             .expect("站点模板里有 oriondocs.toml");
-        // 骨架里带着站点名的占位符（那是 init 要替换的），它本身也是一份合法配置
+        // The skeleton carries a site-name placeholder (which init replaces), and is itself a valid config
         let filled = text.replace(crate::project::SITE_NAME_TOKEN, "我的站点");
         let mut config: Config = toml::from_str(&filled).expect("骨架配置该能被解析");
         config.normalize();
@@ -492,13 +496,13 @@ mod tests {
         assert_eq!(config.max_template_depth, 64);
         assert_eq!(config.theme, "system");
         assert_eq!(config.theme_color, "#2f6fd0");
-        // 骨架里显式给了这几项
-        assert_eq!(config.lang.as_deref(), Some("zh-Hans"));
-        assert_eq!(config.footer.as_deref(), Some("底栏显示在这里"));
+        // The skeleton explicitly provides these fields
+        assert_eq!(config.lang.as_deref(), Some("en"));
+        assert_eq!(config.footer.as_deref(), Some("Footer text goes here"));
         assert_eq!(config.toc.as_deref(), Some("contents"));
     }
 
-    /// 模板嵌套上限默认 64；写 0 是配置错误，不是「不限制」
+    /// Template nesting limit defaults to 64; writing 0 is a config error, not "unlimited"
     #[test]
     fn max_template_depth_defaults_to_64_and_refuses_zero() {
         let base = "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\n";
@@ -514,7 +518,7 @@ mod tests {
         assert!(error.contains("max_template_depth"), "{error}");
     }
 
-    /// 首页的键是必填项，也得是个能落到产物里的页面键
+    /// The home page key is required, and must also be a page key that can land in the output
     #[test]
     fn index_is_required_and_checked() {
         let base =
@@ -540,7 +544,7 @@ mod tests {
         assert_eq!(good.index, "指南/首页");
     }
 
-    /// 空文件不再是合法配置：必填项缺失，解析时就该说
+    /// An empty file is no longer a valid config: required fields are missing, and that should be reported at parse time
     #[test]
     fn an_empty_file_is_missing_required_fields() {
         let error = toml::from_str::<Config>("").expect_err("空的该报缺必填项");
@@ -548,14 +552,14 @@ mod tests {
         assert!(message.contains("site_name"), "{message}");
     }
 
-    /// 拼错的键必须在**解析时**就说 —— 默默用默认值的后果是「目录是空的」
+    /// A misspelled key must be reported at **parse time** — silently using a default leads to "the directory is empty"
     #[test]
     fn a_misspelled_key_is_refused() {
         let error = toml::from_str::<Config>("page_dir = \"pages\"").expect_err("本该报错");
         assert!(error.to_string().contains("page_dir"), "{error}");
     }
 
-    /// 五个必填项不能是空串 —— 空串等于不填写，而必填必须给
+    /// The five required fields cannot be empty strings — an empty string equals omission, and required fields must be given
     #[test]
     fn required_fields_refuse_empty_strings() {
         for (field, text) in [
@@ -587,7 +591,7 @@ mod tests {
         }
     }
 
-    /// 可选字段写空串等于不填写：归一之后是 None
+    /// Writing an empty string for an optional field equals omission: it becomes None after normalization
     #[test]
     fn empty_optional_strings_become_none() {
         let mut config: Config = toml::from_str(
@@ -606,7 +610,7 @@ mod tests {
         assert_eq!(config.override_dir, None);
     }
 
-    /// 主题只认那三个值，写错的在**读配置时**就说；不写默认 system
+    /// The theme only accepts those three values, and a wrong value is reported while **loading the config**; defaults to system when omitted
     #[test]
     fn theme_only_takes_system_light_or_dark() {
         let mut config: Config = toml::from_str(
@@ -627,7 +631,7 @@ mod tests {
         }
     }
 
-    /// 主题色默认 #2f6fd0，只认十六进制
+    /// Theme color defaults to #2f6fd0 and only accepts hex
     #[test]
     fn theme_color_defaults_and_only_takes_hex() {
         let mut config: Config = toml::from_str(
@@ -648,7 +652,7 @@ mod tests {
         }
     }
 
-    /// `base_url` 只认 http/https —— 写别的那个地址在产物里完全看不出来
+    /// `base_url` only accepts http/https — any other address would be completely invisible in the output
     #[test]
     fn base_url_takes_http_or_https() {
         let mut config: Config = toml::from_str(
@@ -665,12 +669,12 @@ mod tests {
             config.base_url = Some(good.to_string());
             assert!(config.check().is_ok(), "{good} 该被接受");
         }
-        // 不写或空串都该过（空串归一后是 None）
+        // Omitted or an empty string should both pass (an empty string becomes None after normalization)
         config.base_url = None;
         assert!(config.check().is_ok());
     }
 
-    /// 导航的两种写法都能解析；写坏了（空文字、多项表）在解析时就该说
+    /// Both navigation forms parse; malformed ones (empty text, multi-entry table) should be reported at parse time
     #[test]
     fn nav_accepts_both_shapes_and_refuses_bad_ones() {
         let config: Config = toml::from_str(
@@ -694,7 +698,7 @@ nav = ["首页", { "指南" = "指南/入门" }]
             )]))
         );
 
-        // 单项表里写了两项 —— 解析得过（毕竟是个表），check 时该说
+        // A single-entry table with two entries — it parses (it is a table, after all), but check should report it
         let mut config: Config = toml::from_str(
             "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\nnav = [{ \"甲\" = \"a\", \"乙\" = \"b\" }]\n",
         )
@@ -702,7 +706,7 @@ nav = ["首页", { "指南" = "指南/入门" }]
         config.normalize();
         assert!(config.check().is_err(), "多项表不该被接受");
 
-        // 空显示文字也是配置错误
+        // Empty display text is also a config error
         let mut config: Config = toml::from_str(
             "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\nnav = [\"   \"]\n",
         )
@@ -711,7 +715,7 @@ nav = ["首页", { "指南" = "指南/入门" }]
         assert!(config.check().is_err());
     }
 
-    /// 新写法：下拉/多级菜单；结构错误在 check 时就该说
+    /// New form: dropdown/multi-level menus; structural errors should be reported during check
     #[test]
     fn nav_accepts_nested_menus_and_checks_their_shape() {
         let config: Config = toml::from_str(
@@ -750,7 +754,7 @@ nav = [
         };
         assert_eq!(plugin.label, "插件");
 
-        // 只有 label、既没有 page 也没有 children：它不会出现在任何地方
+        // Only a label, with neither page nor children: it would not appear anywhere
         let mut bad: Config = toml::from_str(
             "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\nnav = [{ label = \"空\" }]\n",
         )
@@ -758,7 +762,7 @@ nav = [
         bad.normalize();
         assert!(bad.check().is_err());
 
-        // overview 只有 page + children 一起用时才成立
+        // overview is only valid when page + children are used together
         let mut bad: Config = toml::from_str(
             "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\nnav = [{ label = \"甲\", page = \"a\", overview = \"总览\" }]\n",
         )
@@ -766,7 +770,7 @@ nav = [
         bad.normalize();
         assert!(bad.check().is_err());
 
-        // 空 page 也是错
+        // An empty page is also an error
         let mut bad: Config = toml::from_str(
             "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\nnav = [{ label = \"甲\", page = \"   \" }]\n",
         )
@@ -775,7 +779,7 @@ nav = [
         assert!(bad.check().is_err());
     }
 
-    /// `toc` 不提供就不生成：默认 None
+    /// `toc` is not generated when omitted: defaults to None
     #[test]
     fn toc_defaults_to_none() {
         let mut config: Config = toml::from_str(

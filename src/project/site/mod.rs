@@ -1,17 +1,21 @@
-//! 站点：`pages/` 扫出来的那一组页，以及 `[[目标]]` 的站内地址。
+//! Sites: the set of pages scanned from `pages/`, plus in-site addresses for `[[target]]`.
 //!
-//! 这是**红链唯一能派上用场的地方**。渲染单篇笔记时 `[[入门]]` 指到哪无所谓 ——
-//! 命令行没有「那一页存不存在」这回事，于是红链只是「没配前缀」的另一种说法。
-//! 而在一个项目里，`pages/` 就是全部的真相：这一页写 `[[入门]]` 是**说这一页应该存在**，
-//! 而它不存在就该被指出来 —— 那是作者少写了一页，不是工具的毛病。
+//! This is **the only place where red links are useful**. When rendering a single note, it
+//! doesn't matter where `[[getting-started]]` points — on the command line there is no notion of "does that
+//! page exist", so a red link is just another way of saying "no prefix configured". In a project,
+//! though, `pages/` is the whole truth: writing `[[getting-started]]` on a page **says that the page should
+//! exist**, and if it doesn't, that should be pointed out — the author forgot to write a page, not
+//! a flaw in the tool.
 //!
-//! ## 目标怎么落到某一页
+//! ## How a target resolves to a page
 //!
-//! 按顺序试两种写法，都不中才是红链：
+//! Try two forms in order; only if neither matches is it a red link:
 //!
-//! 1. **整条路径**：`pages/指南/入门.orionml` 写成 `[[指南/入门]]`（后缀可省，`/` 与 `\` 都认）；
-//! 2. **文件名**：`[[入门]]` —— 全站只有一个 `入门` 时就是它；有**好几个**时不猜，
-//!    当红链并在报告里把那几处都列出来（猜错一个链接比缺一个链接糟得多）。
+//! 1. **Full path**: `pages/guide/getting-started.orionml` written as `[[guide/getting-started]]` (suffix optional,
+//!    both `/` and `\` accepted);
+//! 2. **Filename**: `[[getting-started]]` — matches when there is exactly one `getting-started` in the site; when there
+//!    are **several**, don't guess — treat it as a red link and list all candidates in the report
+//!    (guessing the wrong link is much worse than a missing link).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -30,30 +34,30 @@ pub use paths::{assets_href, check_key, href, normalize, output_of};
 #[cfg(test)]
 mod tests;
 
-/// 页面后缀：只认 `.orionml`。
+/// Page suffix: only `.orionml` is recognized.
 pub const PAGE_SUFFIXES: [&str; 1] = ["orionml"];
 
-/// 站点里的一页
+/// One page in a site
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
-    /// 源文件（完整路径）
+    /// Source file (full path)
     pub source: PathBuf,
-    /// 键：相对 `pages/`、去掉后缀、`/` 分隔。`pages/指南/入门.orionml` 是 `指南/入门`
+    /// Key: relative to `pages/`, suffix stripped, `/`-separated. `pages/guide/getting-started.orionml` is `guide/getting-started`
     pub key: String,
-    /// 输出文件（相对 `site_dir`）。永远是 `<键>/index.html`
+    /// Output file (relative to `site_dir`). Always `<key>/index.html`
     pub output: PathBuf,
 }
 
 impl Page {
-    /// 显示用的名字：键的最后一段（`指南/入门` → `入门`）
+    /// Display name: the last segment of the key (`guide/getting-started` → `getting-started`)
     pub fn stem(&self) -> &str {
         self.key.rsplit('/').next().unwrap_or(&self.key)
     }
 
-    /// 这一页在站点里的**地址路径**（`指南/入门/`，以 `/` 结尾；首页是空串）
+    /// This page's **URL path** in the site (`guide/getting-started/`, ending in `/`; empty string for home)
     ///
-    /// 与 [`href`] 一样是目录式的：产物是 `<键>/index.html`，于是地址是 `<键>/`。
-    /// 首页落在站点根上，没有自己那一层，所以是空串。
+    /// Like [`href`], it is directory-style: the output is `<key>/index.html`, so the URL is
+    /// `<key>/`. The home page sits at the site root without its own level, hence the empty string.
     pub fn url_path(&self, home: &str) -> String {
         if self.key == home {
             return String::new();
@@ -62,39 +66,41 @@ impl Page {
     }
 }
 
-/// 一处红链：**哪一页**的哪个目标，以及**为什么**没落到某一页
+/// One red link: which **page** had which target, and **why** it didn't resolve to a page
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Missing {
-    /// 出问题的页（键）
+    /// The page where the problem occurred (key)
     pub page: String,
-    /// 正文里原样写的目标
+    /// The target exactly as written in the body
     pub target: String,
-    /// 找不到 / 有歧义 —— 后者要给出候选，否则作者无从下手
+    /// Not found / ambiguous — the latter must list candidates, or the author is stuck
     pub why: String,
 }
 
-/// 站点：页表 + 查表
+/// A site: page table plus lookup tables
 #[derive(Debug, Default, Clone)]
 pub struct Site {
-    /// 首页的键（`oriondocs.toml` 的 `index` 落到这里）
+    /// Home page key (`index` in `oriondocs.toml` resolves to this)
     home: String,
     pages: Vec<Page>,
-    /// 归一后的键 → 页下标
+    /// Normalized key → page index
     by_key: HashMap<String, usize>,
-    /// 归一后的文件名 → 页下标（一个文件名可能对应好几页）
+    /// Normalized filename → page indices (one filename may map to several pages)
     by_stem: HashMap<String, Vec<usize>>,
-    /// 撞了键的页，报告里要点出来
+    /// Pages whose keys collided; these must be called out in the report
     duplicates: Vec<String>,
-    /// `pages/` 下**不是**页面的文件（图片之类）。这一版不把它们拷进站点，
-    /// 但要报出来 —— 静悄悄地略过会让作者以为图也在站点里
+    /// Files under `pages/` that are **not** pages (images and so on). This version does not copy
+    /// them into the site, but does report them — silently skipping them would make the author
+    /// think the images are in the site too
     others: Vec<String>,
 }
 
 impl Site {
-    /// 递归扫 `pages_dir`，收下 `.orionml`。
+    /// Recursively scan `pages_dir`, collecting `.orionml` files.
     ///
-    /// 次序是排过的（先按键，再按后缀）—— 目录里的顺序是不定的，而输出与
-    /// 「哪一页胜出」都得稳定，否则同一个项目两次 build 会不一样。
+    /// The ordering is sorted (first by key, then by suffix) — directory order is
+    /// nondeterministic, while the output and "which page wins" must be stable, or two builds of
+    /// the same project would differ.
     pub fn collect(pages_dir: &Path, home: &str) -> Result<Site, String> {
         let mut found: Vec<Page> = Vec::new();
         let mut others: Vec<String> = Vec::new();
@@ -112,8 +118,8 @@ impl Site {
             ..Site::default()
         };
         for page in found {
-            // 键最终会变成产物里的路径。先校验再算 `output` —— 文件名里带
-            // `a\..\..\x` 这种写法时，拼出来的路径能跑到站点目录外面去。
+            // The key eventually becomes a path in the output. Validate before computing `output` —
+            // with filenames like `a\..\..\x`, the constructed path can escape the site directory.
             check_key(&page.key).map_err(|why| format!("{}：{why}", page.source.display()))?;
             let key = normalize(&page.key).unwrap_or_default();
             let at = site.pages.len();
@@ -140,42 +146,43 @@ impl Site {
 
         debug!(pages = site.pages.len(), home = %site.home, "扫到的页面");
         for duplicate in &site.duplicates {
-            // warn 而不是 debug：两份同名页时后者永远不会被渲染，作者得知道
+            // warn rather than debug: with two same-named pages the latter is never rendered, and
+            // the author needs to know
             tracing::debug!(page = %duplicate, "两页撞了同一个键，只渲染了先排到的那一页");
         }
         Ok(site)
     }
 
-    /// 全部页，按扫描次序
+    /// All pages, in scan order
     pub fn pages(&self) -> &[Page] {
         &self.pages
     }
 
-    /// 首页的键（`oriondocs.toml` 的 `index` 解析到的那一页）
+    /// Home page key (the page `index` in `oriondocs.toml` resolves to)
     pub fn home(&self) -> &str {
         &self.home
     }
 
-    /// 从 `from` 到 `to` 的站内相对地址（首页由 `self.home` 决定）
+    /// In-site relative URL from `from` to `to` (home is determined by `self.home`)
     pub fn href(&self, from: &str, to: &str) -> String {
         href(from, to, &self.home)
     }
 
-    /// 从 `key` 这一页回站点资源的相对前缀
+    /// Relative prefix from the page `key` back to site assets
     pub fn assets_href(&self, key: &str) -> String {
         assets_href(key, &self.home)
     }
 
-    /// 往站点里加一页**不是从 `pages/` 扫出来的**页（目录页之类）。
+    /// Add a page to the site that was **not scanned from `pages/`** (a TOC page, say).
     ///
-    /// 键撞了现有的（或者撞了之前加进来的）就报错 —— 生成页不该默默
-    /// 盖住作者自己写的那一页。
+    /// Returns an error if the key collides with an existing one (or one added earlier) —
+    /// a generated page should not silently overwrite a page the author wrote.
     pub fn insert(&mut self, mut page: Page) -> Result<(), String> {
         if self.home.is_empty() {
             return Err("站点还没有首页 —— 先用 index 指一页".to_string());
         }
-        // 生成页的键来自 `oriondocs.toml` 的 `toc`，同样是配置里的一行字，
-        // 同样不能让它把产物写到站点目录外面。
+        // A generated page's key comes from `toc` in `oriondocs.toml`, also just a line in the
+        // config, and likewise must not be allowed to write output outside the site directory.
         check_key(&page.key)?;
         page.output = output_of(&page.key, &self.home);
         let key = normalize(&page.key).unwrap_or_default();
@@ -193,22 +200,23 @@ impl Site {
         Ok(())
     }
 
-    /// 撞键的页（键）
+    /// Pages with colliding keys (keys)
     pub fn duplicates(&self) -> &[String] {
         &self.duplicates
     }
 
-    /// `pages/` 下不是页面的文件（相对 `pages/`）
+    /// Files under `pages/` that are not pages (relative to `pages/`)
     pub fn others(&self) -> &[String] {
         &self.others
     }
 
-    /// 按归一后的键查
+    /// Look up by normalized key
     pub fn by_key(&self, key: &str) -> Option<&Page> {
         self.by_key.get(key).map(|at| &self.pages[*at])
     }
 
-    /// 按文件名查。返回**全部**候选 —— 有好几个时要交给作者决定，而不是替他挑一个
+    /// Look up by filename. Returns **all** candidates — when there are several, the author
+    /// decides, rather than picking one for them
     pub fn by_stem(&self, stem: &str) -> Vec<&Page> {
         self.by_stem
             .get(stem)
@@ -217,7 +225,8 @@ impl Site {
     }
 }
 
-/// 递归收页。目录项的顺序是不定的，排序放到 [`Site::collect`] 里统一做
+/// Collect pages recursively. Directory entry order is nondeterministic; sorting is done
+/// uniformly in [`Site::collect`]
 fn walk(
     root: &Path,
     dir: &Path,
@@ -230,13 +239,15 @@ fn walk(
         let path = entry.path();
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        // 隐藏的一律不收：`.git` 里没有页面，而 `.` 开头的目录多半是工具生成的
+        // Skip everything hidden: `.git` has no pages, and directories starting with `.` are mostly
+        // generated by tools
         if name.starts_with('.') {
             continue;
         }
-        // **不跟随符号链接**：链接指向哪里是链接自己的事，而产物路径是按
-        // 它在这一层看见的名字拼的 —— 跟过去就可能把 `pages/` 外面的东西
-        // 纳进站点。要共享内容就放真目录，或者把共享目录放在 `pages/` 里面。
+        // **Do not follow symlinks**: where a link points is the link's own business, and the
+        // output path is built from the name seen at this level — following it could pull things
+        // outside `pages/` into the site. To share content, use a real directory, or put the
+        // shared directory inside `pages/`.
         let meta = match std::fs::symlink_metadata(&path) {
             Ok(meta) => meta,
             Err(_) => continue,
@@ -260,7 +271,8 @@ fn walk(
                 source: path,
                 key,
             }),
-            // 不是页面的记下来：这一版不把它们拷进站点，但作者该知道自己放了张图
+            // Record non-pages: this version doesn't copy them into the site, but the author
+            // should know they put an image there
             None => others.push(
                 path.strip_prefix(root)
                     .unwrap_or(&path)
@@ -272,7 +284,7 @@ fn walk(
     Ok(())
 }
 
-/// 相对 `pages/` 的键：去掉后缀，换成 `/`
+/// Key relative to `pages/`: suffix removed, `/`-separated
 fn key_of(root: &Path, path: &Path) -> Option<String> {
     let relative = path.strip_prefix(root).ok()?;
     let is_page = path
@@ -282,18 +294,18 @@ fn key_of(root: &Path, path: &Path) -> Option<String> {
     if !is_page {
         return None;
     }
-    // 用 `Path::components` 而不是对整条字符串做 `replace('\\', "/")`：
-    // 在 Unix 上反斜杠是普通文件名字符，替换之后 `a\..\..\x` 会变成
-    // `a/../../x`，键就带上了 `..`。这里只收正常段，段里还剩反斜杠的，
-    // 交给 [`check_key`] 拒绝。
+    // Use `Path::components` rather than `replace('\\', "/")` on the whole string: on Unix a
+    // backslash is an ordinary filename character, so after replacement `a\..\..\x` would become
+    // `a/../../x` and the key would contain `..`. Only normal segments are accepted here;
+    // segments that still contain backslashes are left for [`check_key`] to reject.
     let mut segments: Vec<String> = Vec::new();
     for component in relative.components() {
         match component {
             std::path::Component::Normal(part) => {
                 segments.push(part.to_string_lossy().into_owned());
             }
-            // CurDir / ParentDir / RootDir / Prefix 都不该出现在
-            // `strip_prefix` 之后；出现了就说明这条路不正常，不当页面收。
+            // CurDir / ParentDir / RootDir / Prefix should never appear after `strip_prefix`; if
+            // one does, the path is abnormal and is not collected as a page.
             _ => return None,
         }
     }

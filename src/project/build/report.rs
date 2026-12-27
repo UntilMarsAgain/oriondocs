@@ -6,48 +6,48 @@ use crate::project::shown;
 
 #[derive(Debug, Default, Clone)]
 pub(super) struct Broken {
-    /// 名字没注册的块有几个
+    /// Number of blocks whose name is not registered
     pub(super) unknown: usize,
-    /// 认识但用错了的块有几个
+    /// Number of blocks that are known but used incorrectly
     pub(super) misused: usize,
-    /// 出问题的页（键）
+    /// Pages with problems (keys)
     pub(super) pages: Vec<String>,
 }
 
-/// 一趟 `build` 的结果 —— 报告与 `serve` 的「重出」那一行都要读它
+/// The result of one `build` run — both the report and the "rebuilt" line in `serve` read it
 #[derive(Debug, Default)]
 pub struct Built {
-    /// 出到哪儿了
+    /// Where the output went
     pub site_dir: PathBuf,
-    /// 页数
+    /// Number of pages
     pub pages: usize,
-    /// 进了 `assets/` 的资源数
+    /// Number of resources placed in `assets/`
     pub resources: usize,
-    /// 红链（`[[目标]]` 指不到站内某一页）
+    /// Red links (`[[target]]` not resolving to a page in the site)
     pub links: Vec<String>,
-    /// 块有问题（名字没注册 / 用错了）的那些页
+    /// Pages with block problems (unregistered name / used incorrectly)
     pub broken: Vec<String>,
-    /// 上面那几页里的块问题**各几个**：名字没注册的、参数用错了的。
+    /// **How many of each** block problem are in those pages: unregistered names and misused arguments.
     ///
-    /// 报告要分着说 —— 「不认识这个名字」与「名字对、写法不对」是两件事，
-    /// 顺着哪一条去改也完全不同
+    /// The report must distinguish them — "unknown name" and "correct name, wrong
+    /// usage" are two different things, and the fix for each is completely different
     pub broken_unknown: usize,
     pub broken_misused: usize,
-    /// 正文引了而 `pages/` 里没有的文件
+    /// Files referenced by the body but missing from `pages/`
     pub absent: Vec<String>,
-    /// 撞了键的页
+    /// Pages that collide on the same key
     pub duplicates: Vec<String>,
-    /// `pages/` 下没被引用的文件
+    /// Files under `pages/` that are not referenced
     pub idle: Vec<String>,
 }
 
 impl Built {
-    /// 有没有问题（`--strict` 看的就是这个）
+    /// Whether there are any problems (`--strict` checks this)
     pub fn has_problems(&self) -> bool {
         !(self.links.is_empty() && self.broken.is_empty() && self.absent.is_empty())
     }
 
-    /// 「N 页，M 个资源」—— 报告与 `serve` 那一行都用它
+    /// "N pages, M resources" — used by both the report and the `serve` line
     pub fn summary(&self) -> String {
         format!("{} 页，{} 个资源", self.pages, self.resources)
     }
@@ -55,8 +55,9 @@ impl Built {
 
 impl Broken {
     pub(super) fn add(&mut self, page: &crate::project::site::Page, problems: orionml::Problems) {
-        // 计数发生在库的渲染现场：围栏代码或正文里恰好写着问题框的类名不算，
-        // 嵌套渲染里的问题也不会漏
+        // Counting happens at the library's render site: problem-box class names
+        // occurring in fenced code or body text don't count, and problems in
+        // nested renders are not missed
         if problems.unknown == 0 && problems.misused == 0 {
             return;
         }
@@ -66,9 +67,9 @@ impl Broken {
     }
 }
 
-/// 报告一律走**标准错误** —— 与其余子命令一样，stdout 是产物要去的地方。
+/// Reports always go to **standard error** — as with the other subcommands, stdout is reserved for the actual output.
 ///
-/// 只读 [`Built`]：它已经装好了要说的每一句，`serve` 重出时拿的是同一份。
+/// Read-only over [`Built`]: it already holds everything to report, and `serve` reuses the same struct on rebuild.
 pub fn report(built: &Built) {
     info!("站点建在 {}（{}）", shown(&built.site_dir), built.summary());
     if built.pages == 0 {

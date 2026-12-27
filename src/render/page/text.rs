@@ -1,12 +1,13 @@
-/// 进 HTML 属性或元素文字的转义。统一交给 `html-escape`，不再自己维护实体表。
+/// Escaping for HTML attribute values or element text. Delegated entirely to `html-escape`; no custom entity table is maintained.
 pub fn escape(value: &str) -> String {
     html_escape::encode_quoted_attribute(value).into_owned()
 }
 
-/// 一趟扫过去替换 `{{name}}` 占位符。
+/// Substitute `{{name}}` placeholders in a single pass.
 ///
-/// 一趟是刻意的：先填标题再填正文的话，正文里写着 `{{title}}` 会被当成占位符改掉。
-/// 认不出的名字与没写全的 `{{` 都原样留着 —— 让作者看见自己写错了，比悄悄吞掉好。
+/// A single pass is deliberate: filling the title and then the body would let `{{title}}`
+/// written in the body be replaced as a placeholder. Unknown names and incomplete `{{`
+/// sequences are left as-is — letting authors see their mistake is better than silently swallowing it.
 pub(super) fn fill(template: &str, values: &[(&str, &str)]) -> String {
     let mut out = String::with_capacity(template.len());
     let mut rest = template;

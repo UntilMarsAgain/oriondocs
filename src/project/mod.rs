@@ -1,16 +1,19 @@
-//! **项目**：一个目录里有 `oriondocs.toml` 与 `pages/` / `templates/` / `build/`。
+//! **Project**: a directory with `oriondocs.toml` and `pages/` / `templates/` / `build/`.
 //!
-//! 与 [`crate::render`] 那一趟的区别就在这里：渲染单篇笔记不需要「项目」这个概念，
-//! 而整站需要 —— 页与页之间要互相找得到（`[[入门]]`），块要有一份固定的模板页，
-//! 产物还要落在一个固定的地方。这些约定都记在 `oriondocs.toml` 里。
+//! The difference from [`crate::render`] is this: rendering a single note doesn't
+//! need the "project" concept, but a whole site does — pages need to find each
+//! other (`[[getting-started]]`), blocks need a fixed template page, and output has to go to a
+//! fixed location. All these conventions are recorded in `oriondocs.toml`.
 //!
-//! ## 怎么找着一个项目
+//! ## How a project is found
 //!
-//! 从当前目录**向上**找 `oriondocs.toml`（与 cargo、git 同一套习惯）—— 于是
-//! `oriondocs build` 在项目里的任何一层都能敲，不必先 `cd` 到根。
+//! Search **upward** from the current directory for `oriondocs.toml` (the same
+//! convention as cargo and git) — so `oriondocs build` can be run from any level
+//! inside the project without `cd`-ing to the root first.
 //!
-//! 找不到就说「这不是一个项目」，并指向 `oriondocs init`。**不猜**：在一个普通的笔记目录里
-//! 悄悄建出站点，比报错糟糕得多。
+//! If it isn't found, say "this is not a project" and point to `oriondocs init`.
+//! **Don't guess**: quietly creating a site inside an ordinary notes directory is
+//! far worse than an error.
 
 pub mod assets;
 pub mod build;
@@ -29,31 +32,35 @@ use tracing::debug;
 
 pub use config::Config;
 
-/// 站点模板：`oriondocs init` 拷走的那一个目录（`oriondocs/site-template/`）。
+/// The site template: the directory `oriondocs init` copies (`oriondocs/site-template/`).
 ///
-/// 编译期整个嵌进二进制，`init` 把它拷到目标目录，再从 [`crate::render::page`] 的
-/// 内嵌 `assets/` 里写出内建外壳（`template.html` 与 `assets/` 下的 CSS/JS）。
-/// 那一套 `assets/` 同时是 `build` 的后备与 `repair` 的恢复来源 —— 仓库里只留一份
-/// 默认实现，`site-template/` 不再重复保存同样的文件。
+/// Embedded wholesale in the binary at compile time; `init` copies it to the target
+/// directory, then writes the built-in shell (`template.html` and the CSS/JS under
+/// `assets/`) from the embedded `assets/` in [`crate::render::page`].
+/// That `assets/` set is both the fallback for `build` and the restoration source
+/// for `repair` — only one copy of the default implementation lives in the repo,
+/// and `site-template/` no longer duplicates the same files.
 pub static SITE: Dir = include_dir!("$CARGO_MANIFEST_DIR/site-template");
 
-/// 站点模板里那个站点名的占位符
+/// The site name placeholder in the site template.
 pub const SITE_NAME_TOKEN: &str = "{{site_name}}";
 
-/// 骨架里带占位符的那些文件（拷过去之后要把占位符换成真名字）
+/// The files in the skeleton that contain the placeholder (after copying, the
+/// placeholder must be replaced with the real name).
 const SITE_NAME_FILES: [&str; 2] = [config::FILE_NAME, "pages/index.orionml"];
 
-/// 一个项目：配置，以及那几个目录的**完整**位置（相对项目根的那些已经接上了）。
+/// A project: the configuration, plus the **full** locations of those directories
+/// (paths relative to the project root are already joined).
 #[derive(Debug, Clone)]
 pub struct Project {
-    /// 项目根：装 `oriondocs.toml` 的那一层
+    /// The project root: the level containing `oriondocs.toml`.
     pub root: PathBuf,
-    /// 那份配置
+    /// The configuration.
     pub config: Config,
 }
 
 impl Project {
-    /// 从 `dir` 开始向上找 `oriondocs.toml`
+    /// Search upward from `dir` for `oriondocs.toml`.
     pub fn discover(dir: &Path) -> Result<Project, String> {
         let mut at = Some(dir);
         while let Some(current) = at {
@@ -69,16 +76,17 @@ impl Project {
         ))
     }
 
-    /// 从当前目录开始找
+    /// Search starting from the current directory.
     pub fn open() -> Result<Project, String> {
         let here = std::env::current_dir().map_err(|error| format!("问不到当前目录：{error}"))?;
         Project::discover(&here)
     }
 
-    /// 已经知道根在哪（`oriondocs init` 刚建出来的时候）
+    /// The root is already known (e.g. right after `oriondocs init` created it).
     ///
-    /// 根会先换成真实路径：配置里的路径都相对它，而符号链接根下算出来的
-    /// 「项目内」不能是一条看起来像、实际却指向外面的路。
+    /// The root is first resolved to its real path: paths in the config are relative
+    /// to it, and "inside the project" computed under a symlinked root must not be a
+    /// path that looks contained but actually points outside.
     pub fn load(root: &Path) -> Result<Project, String> {
         let root = root
             .canonicalize()
@@ -93,35 +101,37 @@ impl Project {
         Ok(Project { root, config })
     }
 
-    /// 把配置里的一条相对路径接到项目根下，并确认它没有借 `..` 或符号链接
-    /// 跑到项目外面。`what` 只用于报错，写成配置字段名。
+    /// Join a relative path from the config under the project root, and verify that
+    /// it does not escape the project via `..` or symlinks. `what` is only used for
+    /// error messages; pass the config field name.
     pub fn contained(&self, path: &Path, what: &str) -> Result<PathBuf, String> {
         contained(&self.root, path, what)
     }
 
-    /// 正文目录
+    /// The source pages directory.
     pub fn pages_dir(&self) -> PathBuf {
         under(&self.root, &self.config.pages_dir)
     }
 
-    /// 模板页目录
+    /// The template pages directory.
     pub fn templates_dir(&self) -> PathBuf {
         under(&self.root, &self.config.templates_dir)
     }
 
-    /// 站点输出目录
+    /// The site output directory.
     pub fn site_dir(&self) -> PathBuf {
         under(&self.root, &self.config.build_dir)
     }
 
-    /// `<title>` 里站点名那一半（没写站点名就当没有那一半）
+    /// The site name part of `<title>` (if no site name is set, treat it as absent).
     pub fn title_suffix(&self) -> Option<&str> {
         let name = self.config.site_name.trim();
         (!name.is_empty()).then_some(name)
     }
 }
 
-/// 把配置里的一个相对路径接到项目根下。**不检查边界**；只给已经验过的路径用。
+/// Join a relative path from the config under the project root. **No boundary
+/// check**; only for paths that have already been validated.
 pub fn under(root: &Path, path: &Path) -> PathBuf {
     if path.is_absolute() {
         path.to_path_buf()
@@ -130,12 +140,14 @@ pub fn under(root: &Path, path: &Path) -> PathBuf {
     }
 }
 
-/// 把一条配置路径接到 `root` 下，并守住运行目录的边界。
+/// Join a configured path under `root` and enforce the working-directory boundary.
 ///
-/// 只认相对路径；`..` 一律拒绝（哪怕最终仍落在根里 —— 这种写法没有需要
-/// 支持的理由，拒绝比解释便宜）；路径上任何一段是符号链接也拒绝，因为链接
-/// 的下一跳可能就在项目外面。目标可以还不存在（例如 `build/`），这时检查
-/// 已经存在的那几段即可。
+/// Only relative paths are accepted; `..` is always rejected (even if it ends up
+/// back inside the root — there is no reason to support such a form, and rejecting
+/// it is cheaper than explaining it); any path component that is a symlink is also
+/// rejected, because the symlink's target may be outside the project. The target
+/// may not exist yet (e.g. `build/`), in which case only the components that
+/// already exist are checked.
 pub fn contained(root: &Path, configured: &Path, what: &str) -> Result<PathBuf, String> {
     let root = root
         .canonicalize()
@@ -208,12 +220,14 @@ pub fn contained(root: &Path, configured: &Path, what: &str) -> Result<PathBuf, 
     Ok(candidate)
 }
 
-/// 把骨架里那几处的 [`SITE_NAME_TOKEN`] 换成给定的站点名
+/// Replace [`SITE_NAME_TOKEN`] in the relevant skeleton files with the given site name.
 ///
-/// **只动 [`SITE_NAME_FILES`] 里那几个**：其余文件里的双花括号是块填空用的
-/// （模板页的 `{{title}}` / `{{body}}`，渲染时才填），换了那一页就废了。
+/// **Only touches the files listed in [`SITE_NAME_FILES`]**: double braces in other
+/// files are block placeholders (a template page's `{{title}}` / `{{body}}`, filled
+/// in at render time); replacing them would ruin that page.
 ///
-/// 配置里那一处要**转义**（占位符是写在引号里的），正文那一处原样换。
+/// The occurrence in the config must be **escaped** (the placeholder sits inside
+/// quotes); the occurrence in page source is replaced verbatim.
 pub fn substitute_site_name(root: &Path, name: &str) -> Result<(), String> {
     for relative in SITE_NAME_FILES {
         let path = root.join(relative);
@@ -229,8 +243,9 @@ pub fn substitute_site_name(root: &Path, name: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// 站点名进 TOML 基本字符串前的转义（**不带**外层引号 —— 占位符本来就在引号里）。
-/// 站点名是人写的，里面带引号不该让刚建好的项目读不出配置
+/// Escape the site name for a TOML basic string (**without** the outer quotes — the
+/// placeholder is already inside quotes). Site names are human-written; quotes in
+/// them must not make the freshly created project fail to read its config.
 fn toml_escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for ch in value.chars() {
@@ -244,12 +259,13 @@ fn toml_escape(value: &str) -> String {
     out
 }
 
-/// 把 `path` 建成目录（已经在了不算错 —— `create_dir_all` 本来就那样）
+/// Create `path` as a directory (already existing is not an error — that's how
+/// `create_dir_all` works anyway).
 pub fn ensure_dir(path: &Path) -> Result<(), String> {
     std::fs::create_dir_all(path).map_err(|error| format!("建不了目录 {}：{error}", path.display()))
 }
 
-/// 写一个文件，顺手把它所在的目录建出来
+/// Write a file, creating its parent directory along the way.
 pub fn write_file(path: &Path, content: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         ensure_dir(parent)?;
@@ -257,7 +273,8 @@ pub fn write_file(path: &Path, content: &str) -> Result<(), String> {
     std::fs::write(path, content).map_err(|error| format!("写不了 {}：{error}", path.display()))
 }
 
-/// 把路径显示成**相对当前目录**的样子 —— 长长的绝对路径会把报错撑成一屏
+/// Display a path **relative to the current directory** — long absolute paths would
+/// stretch an error message across the whole screen.
 pub fn shown(path: &Path) -> String {
     let here = std::env::current_dir().ok();
     match here {
@@ -275,8 +292,9 @@ mod tests {
     use super::*;
     use include_dir::File;
 
-    /// 项目要**一层层往上找**：站在 `pages/指南` 里敲命令也得认出这个项目 ——
-    /// 认不出的话，那句报错会让人以为项目坏了
+    /// A project must be found **by walking upward layer by layer**: running the
+    /// command from `pages/guides` still has to recognize the project — otherwise the
+    /// error message would make people think the project is broken.
     #[test]
     fn a_project_is_found_from_a_subdirectory() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -292,12 +310,14 @@ mod tests {
         assert_eq!(project.root, dir.path());
     }
 
-    /// 找不到就说「这不是项目」，并指向 `init` —— 不猜，也不默默建站点
+    /// When not found, say "this is not a project" and point to `init` — don't
+    /// guess, and don't silently create a site.
     #[test]
     fn outside_a_project_it_says_so_and_points_at_init() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
-        // 临时目录的上层是 /tmp，那儿不会正好有 oriondocs.toml；真要有也不算错，
-        // 所以这条只断言「找到的根里必须有 oriondocs.toml」
+        // The parent of the temp directory is /tmp, where there won't normally be an
+        // oriondocs.toml; if there happens to be one it's not a failure either, so
+        // this test only asserts "the found root must contain an oriondocs.toml".
         match Project::discover(dir.path()) {
             Ok(project) => assert!(
                 project.root.join("oriondocs.toml").is_file(),
@@ -307,7 +327,8 @@ mod tests {
         }
     }
 
-    /// 项目根就是配置文件那一层，目录都从它接出来
+    /// The project root is the level containing the config file, and all
+    /// directories hang off it.
     #[test]
     fn the_directories_hang_off_the_project_root() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -323,7 +344,8 @@ mod tests {
         assert_eq!(project.templates_dir(), dir.path().join("模板"));
     }
 
-    /// 必填的站点名**不能写空串** —— 空串等于不填写，而它是必填
+    /// The required site name **cannot be an empty string** — an empty string is
+    /// equivalent to leaving it unset, and it is required.
     #[test]
     fn an_empty_site_name_is_refused() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -346,7 +368,8 @@ mod tests {
         );
     }
 
-    /// 绝对路径原样留着，相对路径接到项目根下 —— 配置里写 `/pages` 与 `pages` 要两样
+    /// Absolute paths are kept as-is, relative paths are joined under the project
+    /// root — `/pages` and `pages` in the config must behave differently.
     #[test]
     fn relative_paths_hang_off_the_project_root() {
         assert_eq!(
@@ -359,8 +382,9 @@ mod tests {
         );
     }
 
-    /// 骨架里的站点名占位符只出现在那两个文件里 —— 多一个文件用上它，
-    /// `init` 就漏换一个，用户看到的项目里留着一个 `{{site_name}}`
+    /// The site name placeholder in the skeleton appears only in those two files —
+    /// if another file used it, `init` would miss replacing one and leave a
+    /// `{{site_name}}` in the user's project.
     #[test]
     fn the_site_name_token_only_lives_where_init_replaces_it() {
         for relative in SITE_NAME_FILES {
@@ -374,7 +398,8 @@ mod tests {
         }
     }
 
-    /// 配置路径不能借 `..` 或绝对路径出项目；这是运行目录边界的第一道检查
+    /// A configured path may not leave the project via `..` or an absolute path;
+    /// this is the first check of the working-directory boundary.
     #[test]
     fn a_configured_path_may_not_leave_the_project() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -397,7 +422,8 @@ mod tests {
         assert!(error.contains("绝对路径"), "{error}");
     }
 
-    /// 路径中间的任何一段是符号链接都不跟 —— 链接的下一跳可能就在项目外面
+    /// Never follow a symlink in any component of the path — the symlink target may
+    /// be outside the project.
     #[test]
     fn a_symlinked_directory_is_not_a_way_out() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -417,7 +443,8 @@ mod tests {
         assert!(error.contains("符号链接"), "{error}");
     }
 
-    /// 目标还不存在（例如第一次 build 的 `build/`）不算错，只要已存在的几段安全
+    /// A target that doesn't exist yet (e.g. `build/` on the first build) is not an
+    /// error, as long as the components that do exist are safe.
     #[test]
     fn a_path_that_does_not_exist_yet_is_fine() {
         let dir = tempfile::tempdir().expect("造得出临时目录");

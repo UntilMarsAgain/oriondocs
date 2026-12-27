@@ -1,19 +1,24 @@
-//! `oriondocs init` —— 建一个项目骨架。
+//! `oriondocs init` — create a project skeleton.
 //!
-//! 骨架是 [`crate::project::SITE`] 那个目录（`oriondocs/site-template/`），编译期整个嵌进二进制；
-//! `init` 把它拷过去，再从编译期内嵌的默认外壳里写出 `template.html` 与
-//! `assets/` 下那三份前端资源。骨架不再重复保存这些内建文件，改默认外壳只需改
-//! 仓库根目录的 `assets/`。
+//! The skeleton is the [`crate::project::SITE`] directory (`oriondocs/site-template/`),
+//! embedded in the binary at compile time. `init` copies it over, then writes
+//! `template.html` and the three frontend assets under `assets/` from the
+//! compile-time embedded default shell. The skeleton no longer duplicates these
+//! built-in files; to change the default shell, just edit `assets/` at the
+//! repository root.
 //!
-//! 产出的是一个**能立刻 build 的目录**：首页、示例页与一个模板页都已经在那儿，第一次
-//! `oriondocs build` 就出得来一个能看的站点。
+//! The result is a **directory you can build immediately**: the home page, an
+//! example page, and a template page are all there, so the first
+//! `oriondocs build` produces a presentable site.
 //!
-//! ## 只在空目录里工作
+//! ## Only works in an empty directory
 //!
-//! 目标目录里有任何东西（含隐藏文件）就**报错退出**，不覆盖、不合并、不问。
-//! 「悄悄把文件盖在别人头上」是那种事后没人查得出来的破坏，而问一句
-//! 「要不要继续」在这里又太容易答错 —— 答错了还是没法找回来。要往已有的目录里 init，
-//! 先自己把里面清空。
+//! If the target directory contains anything at all (including hidden files), it
+//! **errors out** — no overwriting, no merging, no prompting.
+//! "Quietly overwriting someone else's files" is the kind of damage nobody can
+//! trace afterward, and asking "continue?" is far too easy to get wrong here —
+//! and once you answer wrong, there's no getting it back. To init into an existing
+//! directory, empty it yourself first.
 
 use std::path::{Path, PathBuf};
 
@@ -23,20 +28,25 @@ use crate::render::page::{SiteFiles, TEMPLATE_FILE, copy_assets_with};
 
 use tracing::info;
 
-/// 骨架里那个空的产物目录。**不在模板目录里** —— git 与 `include_dir!` 都带不动
-/// 空目录，而 `build` 自己也会建；这里建它只是为了让目录结构一眼看得见
+/// The empty output directory in the skeleton. **Not in the template directory** —
+/// neither git nor `include_dir!` can carry empty directories, and `build` creates
+/// it on its own anyway; creating it here just makes the directory structure obvious
+/// at a glance.
 const SITE_DIR_NAME: &str = "build";
 
-/// `oriondocs init`：把骨架拷进目标目录，再把站点名填进去。
+/// `oriondocs init`: copy the skeleton into the target directory, then fill in the
+/// site name.
 ///
-/// **换名这一步在拷完之后做，而且只动拷出来的那份** —— 骨架原文嵌在二进制里，
-/// 动了它的话，第二次 `oriondocs init` 拿到的就是上一次换过名的骨架：占位符已经不在，
-/// 新项目会顶着上一个项目的名字
+/// **Renaming happens after copying, and only touches the copied files** — the
+/// original skeleton is embedded in the binary; if it were modified, the second
+/// `oriondocs init` would get the already-renamed skeleton: the placeholder would be
+/// gone and the new project would carry the previous project's name.
 pub fn run(options: &Init) -> Result<(), String> {
     let root = options.dir.clone().unwrap_or_else(|| PathBuf::from("."));
     check_empty(&root)?;
 
-    // 站点名：给了就用，没给就拿目录名（`.` 或 `/` 那种没有名字的除外）
+    // Site name: use the given one, or fall back to the directory name
+    // (except for nameless paths like `.` or `/`).
     let name = options
         .name
         .clone()
@@ -49,7 +59,8 @@ pub fn run(options: &Init) -> Result<(), String> {
 
     ensure_dir(&root)?;
     copy_template(&root)?;
-    // 拷过来的是骨架**原文**，那里面有站点名的占位符 —— 换上真的名字
+    // What was copied is the **original** skeleton, which contains the site name
+    // placeholder — replace it with the real name.
     substitute_site_name(&root, &name)?;
     ensure_dir(&root.join(SITE_DIR_NAME))?;
 
@@ -58,7 +69,7 @@ pub fn run(options: &Init) -> Result<(), String> {
     Ok(())
 }
 
-/// 目标目录得是空的，或者压根不存在
+/// The target directory must be empty or not exist at all.
 fn check_empty(root: &Path) -> Result<(), String> {
     if !root.exists() {
         return Ok(());
@@ -75,7 +86,7 @@ fn check_empty(root: &Path) -> Result<(), String> {
         return Ok(());
     }
     names.sort();
-    // 只列几个：几十个文件的目录不需要全部倒出来
+    // List only a few: no need to dump every file in a directory with dozens of them.
     let shown_names = names.iter().take(5).cloned().collect::<Vec<_>>().join("、");
     let more = names.len().saturating_sub(5);
     Err(format!(
@@ -90,7 +101,8 @@ fn check_empty(root: &Path) -> Result<(), String> {
     ))
 }
 
-/// 把 `oriondocs/site-template/` 拷到 `root`，再写出编译期内嵌的默认外壳与前端资源
+/// Copy `oriondocs/site-template/` to `root`, then write out the compile-time
+/// embedded default shell and frontend assets.
 fn copy_template(root: &Path) -> Result<(), String> {
     SITE.extract(root)
         .map_err(|error| format!("拷不出站点骨架：{error}"))?;
@@ -105,7 +117,7 @@ mod tests {
     use super::*;
     use crate::project::{Config, SITE_NAME_TOKEN, site::Site};
 
-    /// 一个空目录 + 跑一次 init
+    /// An empty directory plus one run of init.
     fn init_at(dir: &Path, name: Option<&str>) -> Result<(), String> {
         run(&Init {
             dir: Some(dir.to_path_buf()),
@@ -113,7 +125,8 @@ mod tests {
         })
     }
 
-    /// 骨架拷过去的样子：目录结构原样，没有多也没有少
+    /// How the copied skeleton looks: the directory structure is intact, nothing
+    /// added and nothing missing.
     #[test]
     fn the_skeleton_lands_whole() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -133,7 +146,8 @@ mod tests {
         ] {
             assert!(dir.path().join(path).exists(), "少了 {path}");
         }
-        // 骨架里没有的，init 也不该造出来：根上正好是配置、模板与四个目录
+        // Anything not in the skeleton should not be created by init either: the
+        // root has exactly the config, the template, and four directories.
         let top: Vec<String> = std::fs::read_dir(dir.path())
             .expect("读得动")
             .filter_map(Result::ok)
@@ -142,7 +156,8 @@ mod tests {
         assert_eq!(top.len(), 7, "根上多了或少了东西：{top:?}");
     }
 
-    /// 骨架不再重复保存内建外壳与前端资源；`init` 从编译期内嵌的默认值写出它们
+    /// The skeleton no longer duplicates the built-in shell and frontend assets;
+    /// `init` writes them from the compile-time embedded defaults.
     #[test]
     fn init_writes_the_embedded_shell_files() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -167,7 +182,8 @@ mod tests {
         );
     }
 
-    /// init 的产出得真的能 build —— 骨架里的块名/参数一改，这里就先红
+    /// The output of init must actually build — if a block name or argument in the
+    /// skeleton changes, this test goes red first.
     #[test]
     fn the_skeleton_pages_have_no_unknown_blocks() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -195,7 +211,7 @@ mod tests {
         }
     }
 
-    /// 站点名落到两处：`oriondocs.toml` 与首页的标题
+    /// The site name lands in two places: `oriondocs.toml` and the home page title.
     #[test]
     fn the_site_name_lands_in_the_config_and_the_home_page() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -209,7 +225,8 @@ mod tests {
         assert!(home.starts_with("# 桥梁笔记"), "{home}");
     }
 
-    /// 没给名字就用目录名 —— 与 mkdocs 那套习惯一致
+    /// Without a name, the directory name is used — consistent with the mkdocs
+    /// convention.
     #[test]
     fn without_a_name_the_directory_names_the_site() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -218,7 +235,8 @@ mod tests {
         assert_eq!(Config::load(&root).expect("读得动").site_name, "桥梁笔记");
     }
 
-    /// 名字里带引号不能让配置文件解析不了 —— 站点名是人写的
+    /// Quotes in the name must not make the config file unparsable — site names are
+    /// written by humans.
     #[test]
     fn a_quoted_site_name_still_yields_a_parsable_config() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -229,8 +247,9 @@ mod tests {
         );
     }
 
-    /// 骨架里那些占位符**都**被换掉了 —— 漏一个，用户看到的项目里就留着一个
-    /// `{{site_name}}`。钉住「骨架里只有那两处用它」
+    /// **All** placeholders in the skeleton are replaced — miss one and the user's
+    /// project is left with a `{{site_name}}`. Pins down "only those two places in
+    /// the skeleton use it".
     #[test]
     fn no_placeholder_survives_the_copy() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -249,8 +268,9 @@ mod tests {
         }
     }
 
-    /// 模板页里的 `{{body}}` **不是**站点名 —— 那是块填空用的，
-    /// 由渲染时填。init 要是把它也换了，那一页就废了
+    /// `{{body}}` in a template page is **not** a site name — it is a block
+    /// placeholder filled in during rendering. If init replaced it too, that page
+    /// would be ruined.
     #[test]
     fn the_template_pages_keep_their_own_placeholders() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -261,7 +281,8 @@ mod tests {
         assert!(!template.contains(SITE_NAME_TOKEN), "{template}");
     }
 
-    /// **只在空目录里工作** —— 这是这一条命令唯一的前置条件
+    /// **Only works in an empty directory** — this is the sole precondition of this
+    /// command.
     #[test]
     fn a_directory_with_anything_in_it_is_refused() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -275,7 +296,8 @@ mod tests {
         );
     }
 
-    /// 隐藏文件也算「有东西」 —— 半路塞进来的 `.DS_Store` 之类不该被当成空目录
+    /// Hidden files also count as "something" — a stray `.DS_Store` or the like
+    /// should not be treated as an empty directory.
     #[test]
     fn a_hidden_file_also_counts_as_content() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -287,7 +309,8 @@ mod tests {
         );
     }
 
-    /// 重跑一次要停下来 —— 而不是把用户已经写的首页盖掉
+    /// Running it twice must stop — not overwrite the home page the user has
+    /// already written.
     #[test]
     fn running_init_twice_refuses() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -296,7 +319,8 @@ mod tests {
         assert!(message.contains("已经有东西了"), "{message}");
     }
 
-    /// 目录不存在时建出来 —— `oriondocs init 新站点` 是最常见的一条
+    /// Create the directory if it does not exist — `oriondocs init new-site` is the
+    /// most common invocation.
     #[test]
     fn a_missing_directory_is_created() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -305,8 +329,9 @@ mod tests {
         assert!(fresh.join("oriondocs.toml").is_file());
     }
 
-    /// 站点名里带斜杠会让 `site_name` 写坏配置吗？不会（转义过），但路径相关的
-    /// 那几处是目录 —— 这一条盯的是 config 读得回来
+    /// Would a slash in the site name corrupt the config's `site_name`? No (it is
+    /// escaped), but the path-related parts are directories — this test just checks
+    /// that the config reads back.
     #[test]
     fn the_copied_config_is_readable() {
         let dir = tempfile::tempdir().expect("造得出临时目录");

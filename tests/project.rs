@@ -1,15 +1,15 @@
-//! **子命令**的端到端行为：走真的那个二进制（[`CARGO_BIN_EXE_oriondocs`]）。
+//! End-to-end behavior of the **subcommands**: it runs the real binary ([`CARGO_BIN_EXE_oriondocs`]).
 //!
-//! 单元测试跑的是函数，这里跑的是**命令行**：退出码、消息去了哪条通道、文件落在哪。
-//! 这三件事单元测试看不见，而它们恰恰是命令行最要紧的部分。
+//! Unit tests run functions; these run the **command line**: exit codes, which channel messages go to, and where files land.
+//! Unit tests cannot see these three things, yet they are exactly what matters most on the command line.
 //!
-//! 一个项目跑完整的一趟：`init` → `new` → `build`，不预先在测试里铺好目录 ——
-//! 铺好的目录只会证明「文件已经在那儿」。
+//! A project goes through one complete trip: `init` → `new` → `build`, without pre-populating directories in the test —
+//! pre-populated directories only prove that "the files are already there".
 
 use std::path::Path;
 use std::process::{Command, Output};
 
-/// 跑一次 `orionml`，子命令与参数都给全
+/// Run `orionml` once with the subcommand and all arguments
 fn orionml(at: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_oriondocs"))
         .current_dir(at)
@@ -18,12 +18,12 @@ fn orionml(at: &Path, args: &[&str]) -> Output {
         .expect("跑得动自己")
 }
 
-/// 造一个项目根（临时目录）。里面**什么都没有**，由各用例自己 init
+/// Create a project root (a temporary directory). It starts **empty**; each test does its own init
 fn empty_dir() -> tempfile::TempDir {
     tempfile::tempdir().expect("造得出临时目录")
 }
 
-/// 建一个项目出来，返回那个项目根
+/// Create a project and return its root
 fn init(dir: &Path) -> std::path::PathBuf {
     let root = dir.join("站点");
     let out = orionml(dir, &["init", "站点"]);
@@ -31,20 +31,20 @@ fn init(dir: &Path) -> std::path::PathBuf {
     root
 }
 
-/// 子进程的 **stdout** —— 按规矩只有产物走这条通道，所以下面几条都拿它当判据
+/// The subprocess's **stdout** — by convention only artifacts go through this channel, so the assertions below use it as the criterion
 fn stdout_of(out: &Output) -> String {
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
-/// 子进程的 **stderr** —— 日志、报告、报错都在这儿（与「stdout 只出产物」是一条规矩）
+/// The subprocess's **stderr** — logs, reports, and errors all go here (the same convention as "stdout only emits artifacts")
 fn stderr_of(out: &Output) -> String {
     String::from_utf8_lossy(&out.stderr).into_owned()
 }
 
-/// **一趟走完**：`init` → `new` → `build`，每一步的产物都该落在它该落的地方。
+/// **One complete trip**: `init` → `new` → `build`; each step's output should land where it belongs.
 ///
-/// 三条分开写也能跑，但这条要验的恰恰是**接得起来**：某一步少交一样东西给下一步，
-/// 分开的用例各自都还绿着，整条路却是断的
+/// The three work separately too, but this test verifies that they **connect**: if one step fails to hand something to the next,
+/// the separate tests still pass while the whole path is broken
 #[test]
 fn init_new_build_is_a_whole_ride() {
     let dir = empty_dir();
@@ -60,7 +60,7 @@ fn init_new_build_is_a_whole_ride() {
     }
     assert!(root.join("build").is_dir(), "少了 build/");
 
-    // `new` 建一页
+    // `new` creates a page
     let out = orionml(&root, &["new", "指南/安装"]);
     assert!(out.status.success(), "new 失败：{}", stderr_of(&out));
     assert!(
@@ -68,7 +68,7 @@ fn init_new_build_is_a_whole_ride() {
         "那一页没建出来"
     );
 
-    // `build` 出站点
+    // `build` produces the site
     let out = orionml(&root, &["build"]);
     assert!(out.status.success(), "build 失败：{}", stderr_of(&out));
     assert!(root.join("build/index.html").is_file(), "首页没出");
@@ -76,13 +76,13 @@ fn init_new_build_is_a_whole_ride() {
         root.join("build/指南/安装/index.html").is_file(),
         "嵌套页没出"
     );
-    // build 的消息一条都不该进 stdout —— 那条通道留给产物
+    // None of build's messages should go to stdout — that channel is reserved for artifacts
     assert_eq!(stdout_of(&out), "", "build 不该往 stdout 写东西");
     assert!(stderr_of(&out).contains("build"), "{}", stderr_of(&out));
 }
 
-/// `oriondocs.toml` 的 `index` 决定哪一页是首页：首页可以叫任何名字、可以在子目录里，
-/// 它仍落在站点根的 `index.html`；`oriondocs new` 的回首页链接也跟着它走。
+/// `index` in `oriondocs.toml` decides which page is the home page: the home page can have any name and live in a subdirectory,
+/// yet it still lands at `index.html` at the site root; `oriondocs new`'s back-to-home link follows it too.
 #[test]
 fn a_configured_index_is_the_site_home() {
     let dir = empty_dir();
@@ -114,12 +114,12 @@ fn a_configured_index_is_the_site_home() {
         "首页不该再出一层目录"
     );
     let home = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
-    assert!(home.contains("欢迎"), "首页内容不对：{home}");
+    assert!(home.contains("Welcome to OrionML"), "首页内容不对：{home}");
     let other = std::fs::read_to_string(root.join("build/乙/index.html")).expect("读得动");
     assert!(other.contains(r#"href="../""#), "回首页链接不对：{other}");
 }
 
-/// `index` 指到不存在的页：build 该在扫页阶段报错，而不是悄悄退回旧的 `index`。
+/// `index` points to a nonexistent page: build should error during page scanning instead of silently falling back to the old `index`.
 #[test]
 fn a_configured_index_must_exist() {
     let dir = empty_dir();
@@ -138,10 +138,10 @@ fn a_configured_index_must_exist() {
     assert!(error.contains("没有这一页"), "{error}");
 }
 
-/// 站内链接**认得出**（出真 `href`），指不到的那条**保持红链**（不编一个地址出来）。
+/// Internal links are **recognized** (producing a real `href`), while unresolved ones **stay red links** (no invented URL).
 ///
-/// 这是库那套红链语义在**真实站点**上的落点：命令行手上有 `pages/`，「有没有这一页」
-/// 在这里是能答的 —— 答得出，就该答；答不出的那条留在原地等人补
+/// This is the library's red-link semantics applied to a **real site**: the CLI has `pages/`, so "does this page exist?"
+/// can be answered here — if it can be answered, it should be; unresolved links stay in place for someone to fill in
 #[test]
 fn a_page_links_to_another_one_and_a_missing_one_stays_red() {
     let dir = empty_dir();
@@ -165,14 +165,14 @@ fn a_page_links_to_another_one_and_a_missing_one_stays_red() {
         html.contains(r#"class="orionml-wikilink orionml-wikilink--missing""#),
         "指不到的那一页该是红链：{html}"
     );
-    // 报告里逐条说清是哪一页的哪个目标
+    // Report each page and target that failed, one by one
     let report = stderr_of(&out);
     assert!(report.contains("甲"), "{report}");
     assert!(report.contains("根本没有这一页"), "{report}");
 }
 
-/// 产物里那个 `.nojekyll` 不能少：GitHub Pages 少了它就跑 Jekyll，而 Jekyll 把 `_`
-/// 开头的目录**静默丢掉** —— `pages/_草稿/` 出了页面，推上去却 404，**且不报错**
+/// The `.nojekyll` in the output is required: without it GitHub Pages runs Jekyll, and Jekyll **silently drops**
+/// directories starting with `_` — pages under `pages/_drafts/` are generated but 404 after pushing, **with no error**.
 #[test]
 fn the_build_stops_github_pages_from_running_jekyll() {
     let dir = empty_dir();
@@ -187,11 +187,11 @@ fn the_build_stops_github_pages_from_running_jekyll() {
         root.join("build/.nojekyll").exists(),
         "少了 .nojekyll：带 _ 的目录推上去会被丢掉"
     );
-    // 而那一页确实出了（`.nojekyll` 是让服务端别丢，不是让 orionml 别出）
+    // And that page is indeed output (`.nojekyll` tells the server not to drop it, not orionml not to output it)
     assert!(root.join("build/_草稿/某页/index.html").exists());
 }
 
-/// 配了 `site_url` 才有 canonical，而**页内链接仍然是相对的**
+/// A canonical is only emitted when `site_url` is configured, while **in-page links remain relative**
 #[test]
 fn site_url_gives_a_canonical_and_leaves_the_links_alone() {
     let dir = empty_dir();
@@ -203,7 +203,7 @@ fn site_url_gives_a_canonical_and_leaves_the_links_alone() {
     .expect("写得下");
     std::fs::write(root.join("pages/乙.orionml"), "# 乙\n").expect("写得下");
 
-    // 没配 `base_url`：没有 canonical
+    // Without `base_url` configured: no canonical
     assert!(orionml(&root, &["build"]).status.success());
     let plain = std::fs::read_to_string(root.join("build/甲/index.html")).expect("读得动");
     assert!(!plain.contains("rel=\"canonical"), "{plain}");
@@ -233,13 +233,13 @@ fn site_url_gives_a_canonical_and_leaves_the_links_alone() {
         html.contains(r#"<meta name="description" content="一句话说明">"#),
         "{html}"
     );
-    // 页内链接仍是相对的 —— 那才是整站能挂在子路径下的原因
+    // In-page links remain relative — that is what lets the whole site live under a subpath
     assert!(
         html.contains(r#"href="../%E4%B9%99/""#),
         "canonical 不该把相对链接也变成绝对的：{html}"
     );
 
-    // 首页的 canonical 是站点根本身
+    // The home page's canonical is the site root itself
     let home = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
     assert!(
         home.contains(r#"<link rel="canonical" href="https://x.github.io/repo/">"#),
@@ -247,12 +247,12 @@ fn site_url_gives_a_canonical_and_leaves_the_links_alone() {
     );
 }
 
-/// 产物里的地址得真的指得到 —— 少退一层是「看着对、点不动」
+/// Addresses in the output must actually resolve — one missing `..` looks right but doesn't work when clicked
 #[test]
 fn every_link_in_the_built_site_points_at_a_page_that_exists() {
     let dir = empty_dir();
     let root = init(dir.path());
-    // 三层深浅各一页，外加根上那一页
+    // One page at each of three depths, plus one at the root
     for (at, body) in [
         ("乙", "# 乙\n\n回 [[index]]。\n"),
         ("指南/入门", "# 入门\n\n看 [[手册]]，看 [[乙]]。\n"),
@@ -267,23 +267,23 @@ fn every_link_in_the_built_site_points_at_a_page_that_exists() {
     let out = orionml(&root, &["build"]);
     assert!(out.status.success(), "{}", stderr_of(&out));
 
-    // 把每个产物页面当成它在自己那个地址上打开，逐条解析它里面的链接
+    // Treat each output page as if opened at its own address and resolve every link inside it
     for page in ["index", "乙", "指南/入门", "指南/深入/安装", "手册"] {
-        // 首页落在站点根上（`build/index.html`），不在 `build/index/` 那个目录里
+        // The home page lands at the site root (`build/index.html`), not in the `build/index/` directory
         let at = if page == "index" {
             "build/index.html".to_string()
         } else {
             format!("build/{page}/index.html")
         };
         let html = std::fs::read_to_string(root.join(&at)).expect("读得动");
-        // 首页的地址就是站点根 `/`，其余每一页是 `/键/`
+        // The home page's address is the site root `/`; every other page is `/<key>/`
         let address = if page == "index" {
             String::from("/")
         } else {
             format!("/{page}/")
         };
         for target in links_in(&html) {
-            // 带协议的（外链）、锚点、邮件不是站内页面，不归这条验
+            // Links with a scheme (external), anchors, and mailto are not internal pages; not checked here
             if target.starts_with("http://")
                 || target.starts_with("https://")
                 || target.starts_with("mailto:")
@@ -292,7 +292,7 @@ fn every_link_in_the_built_site_points_at_a_page_that_exists() {
                 continue;
             }
             let landed = normalize(&address, &target);
-            // 样式与脚本落在 `assets/`，那是另一条管线验的
+            // Styles and scripts land in `assets/`, which is verified by another pipeline
             if landed.starts_with("/assets/") {
                 continue;
             }
@@ -305,7 +305,7 @@ fn every_link_in_the_built_site_points_at_a_page_that_exists() {
     }
 }
 
-/// 页面里所有 `href="…"`（站内那些相对地址）
+/// All `href="…"` in a page (the internal relative addresses)
 fn links_in(html: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = html;
@@ -318,10 +318,10 @@ fn links_in(html: &str) -> Vec<String> {
     out
 }
 
-/// 一个相对地址从 `from`（一个以 `/` 开头、以 `/` 结尾的目录式地址）出发落到哪儿
+/// Where a relative address lands starting from `from` (a directory-style address starting and ending with `/`)
 ///
-/// 手写而不是引库：规则就「退一层吃掉一段、然后顺着拼」，十来行，而这一条
-/// 恰恰是**最该有个独立实现来对着看**的
+/// Written by hand rather than using a library: the rule is just "one `..` pops a segment, then concatenate", about ten lines,
+/// and this is exactly the thing that **most deserves an independent implementation to compare against**
 fn percent_decode(value: &str) -> String {
     let bytes = value.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -357,7 +357,7 @@ fn normalize(from: &str, target: &str) -> String {
     format!("/{}/", stack.join("/"))
 }
 
-/// `--strict` 把红链变成非零退出码 —— 这是给 CI 用的
+/// `--strict` turns red links into a nonzero exit code — intended for CI
 #[test]
 fn strict_fails_the_build_when_a_link_goes_nowhere() {
     let dir = empty_dir();
@@ -371,7 +371,7 @@ fn strict_fails_the_build_when_a_link_goes_nowhere() {
     assert!(stderr_of(&out).contains("红链"), "{}", stderr_of(&out));
 }
 
-/// 不是项目的目录里敲 build，要说清「这不是项目」并指向 init
+/// Running build in a directory that is not a project should say "this is not a project" and point to init
 #[test]
 fn build_outside_a_project_says_so_and_points_at_init() {
     let dir = empty_dir();
@@ -383,8 +383,8 @@ fn build_outside_a_project_says_so_and_points_at_init() {
     assert!(message.contains("oriondocs init"), "{message}");
 }
 
-/// 页名不许往上跑：`../逃出` 要**当场拒绝**并说清是页名的问题 ——
-/// 而不是老老实实建出一个 `pages/` 之外的文件（那已经不是「建一页」了）
+/// Page names may not escape upward: `../escape` must be **rejected immediately** with a clear page-name error —
+/// rather than creating a file outside `pages/` (that is no longer "creating a page")
 #[test]
 fn new_refuses_to_climb_out_of_pages() {
     let dir = empty_dir();
@@ -395,8 +395,8 @@ fn new_refuses_to_climb_out_of_pages() {
     assert!(stderr_of(&out).contains("页名"), "{}", stderr_of(&out));
 }
 
-/// 少了子命令时打印帮助并**成功**返回 —— 那是「还不知道该敲什么」，不是「用错了」。
-/// 帮助走 stderr：`oriondocs > 输出.html` 得到的该是一个空文件，而不是一页帮助。
+/// With no subcommand, print help and **succeed** — that means "don't know what to type yet", not "misuse".
+/// Help goes to stderr: `oriondocs > output.html` should produce an empty file, not a page of help.
 #[test]
 fn a_bare_invocation_prints_the_help() {
     let dir = empty_dir();
@@ -404,10 +404,10 @@ fn a_bare_invocation_prints_the_help() {
 
     assert!(out.status.success());
     assert_eq!(stdout_of(&out), "");
-    assert!(stderr_of(&out).contains("子命令"), "{}", stderr_of(&out));
+    assert!(stderr_of(&out).contains("Commands"), "{}", stderr_of(&out));
 }
 
-/// 敲错的子命令要报得像个人话，并带上「你是不是想写什么」
+/// A mistyped subcommand should report in plain language with "did you mean ..."
 #[test]
 fn an_unknown_subcommand_is_a_usage_error() {
     let dir = empty_dir();
@@ -417,7 +417,7 @@ fn an_unknown_subcommand_is_a_usage_error() {
     assert!(stderr_of(&out).contains("buidl"), "{}", stderr_of(&out));
 }
 
-/// `serve` 在不是项目的目录里也要说清是哪一个 —— 它跟 build 一样先找项目
+/// `serve` should also say so in a non-project directory — like build, it looks for the project first
 #[test]
 fn serve_outside_a_project_says_so() {
     let dir = empty_dir();
@@ -431,13 +431,13 @@ fn serve_outside_a_project_says_so() {
     );
 }
 
-/// 覆盖层目录：build 后把 `override/` 里的东西原样拷到产物里，重复就覆盖
+/// Override directory: after build, copy everything in `override/` into the output as-is, overwriting duplicates
 #[test]
 fn the_override_directory_is_copied_after_build() {
     let dir = empty_dir();
     let root = init(dir.path());
 
-    // 骨架里 `override_dir` 是注释掉的 —— 要用覆盖层得自己写出来
+    // `override_dir` is commented out in the skeleton — to use the override layer you must write it yourself
     let config = root.join("oriondocs.toml");
     let text = std::fs::read_to_string(&config).expect("读得动");
     std::fs::write(&config, format!("{text}\noverride_dir = \"override\"\n")).expect("改得下");
@@ -482,7 +482,7 @@ Disallow: /private/
         "<h1>自定义首页</h1>"
     );
 
-    // 配个别的名字也能用
+    // A different configured name works too
     let config = root.join("oriondocs.toml");
     let text = std::fs::read_to_string(&config).expect("读得动");
     std::fs::write(
@@ -510,7 +510,7 @@ Disallow: /private/
     );
 }
 
-/// 覆盖层里的符号链接不跟：产物根是 HTTP 直接服务的目录
+/// Symlinks in the override are not followed: the output root is a directory served directly over HTTP
 #[cfg(unix)]
 #[test]
 fn a_symlink_in_the_override_is_not_copied() {
@@ -535,16 +535,16 @@ fn a_symlink_in_the_override_is_not_copied() {
     );
 }
 
-/// 标签页上那个小图标：`favicon = "…"` 配了就出 `<link rel="icon">`，并把那个文件
-/// 拷进 `assets/`。**二进制格式（`.png` / `.ico` / `.gif`）是这里的要紧处** ——
-/// 那正是 favicon 最常见的形态，而按文本读它会因为「不是合法 UTF-8」直接把 build
-/// 弄失败，于是最常见的用法反而用不了
+/// The little icon in the tab: `favicon = "…"` emits `<link rel="icon">` when configured, and copies that file
+/// into `assets/`. **Binary formats (`.png` / `.ico` / `.gif`) are the key point here** —
+/// that is the most common favicon form, and reading it as text would fail build because it's "not valid UTF-8",
+/// making the most common usage unusable.
 #[test]
 fn a_binary_favicon_is_copied_and_linked() {
     let dir = empty_dir();
     let root = init(dir.path());
 
-    // 一个 1×1 的真 PNG：内容是**二进制**，按 UTF-8 读必然失败
+    // A real 1×1 PNG: the content is **binary**; reading as UTF-8 necessarily fails
     const PNG: &[u8] = &[
         0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
         0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
@@ -566,7 +566,7 @@ fn a_binary_favicon_is_copied_and_linked() {
     )
     .expect("改得下");
 
-    // 以前这一条会挂在「stream did not contain valid UTF-8」上
+    // Previously this failed with "stream did not contain valid UTF-8"
     let out = orionml(&root, &["build"]);
     assert!(
         out.status.success(),
@@ -574,18 +574,18 @@ fn a_binary_favicon_is_copied_and_linked() {
         stderr_of(&out)
     );
 
-    // 文件**逐字节**进了 `assets/`
+    // The file is copied into `assets/` **byte for byte**
     let copied = std::fs::read(root.join("build/assets/icon.png")).expect("读得动");
     assert_eq!(copied, PNG, "拷出来的字节该与源文件一致");
 
-    // 每一页都带上那个 `<link>`，且地址按各自深度数对
+    // Every page carries that `<link>`, with the address counted correctly for its depth
     let home = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
     assert!(
         home.contains(r#"<link rel="icon" href="assets/icon.png">"#),
         "{home}"
     );
 
-    // 深层页：地址得退够层数（少退一层图标就 404，而页面照样出得来、不报错）
+    // Deep page: the address must go up enough levels (one short and the icon 404s while the page still builds with no error)
     assert!(orionml(&root, &["new", "指南/安装"]).status.success());
     assert!(orionml(&root, &["build"]).status.success());
     let deep = std::fs::read_to_string(root.join("build/指南/安装/index.html")).expect("读得动");
@@ -595,12 +595,12 @@ fn a_binary_favicon_is_copied_and_linked() {
     );
 }
 
-/// 不配 `favicon` 就没有那个 `<link>` —— 浏览器自己画一个，而不是空图标
+/// Without `favicon` there is no `<link>` — the browser draws its own, not an empty icon
 #[test]
 fn without_a_favicon_there_is_no_icon_link() {
     let dir = empty_dir();
     let root = init(dir.path());
-    // 骨架里配了 favicon —— 把它去掉，验证「不提供就不显示」
+    // The skeleton configures favicon — remove it to verify "not shown when not provided"
     let config = root.join("oriondocs.toml");
     let text = std::fs::read_to_string(&config).expect("读得动");
     std::fs::write(&config, text.replace("favicon = \"assets/logo.svg\"\n", "")).expect("改得下");
@@ -609,8 +609,8 @@ fn without_a_favicon_there_is_no_icon_link() {
     assert!(!home.contains("rel=\"icon\""), "{home}");
 }
 
-/// 配了却读不到就**报错** —— 那是一个笔误，而一个读不到的小图标只会静悄悄地让
-/// 浏览器画一个默认的
+/// A configured favicon that cannot be read is an **error** — it's a typo, and an unreadable tiny icon would just silently make
+/// the browser draw a default.
 #[test]
 fn a_favicon_that_cannot_be_read_is_refused() {
     let dir = empty_dir();
@@ -632,7 +632,7 @@ fn a_favicon_that_cannot_be_read_is_refused() {
     assert!(message.contains("favicon"), "{message}");
 }
 
-/// favicon 的文件名与站点自带资源撞了要**拒绝**，不能悄悄顶掉 `orionml.css` / `orionml.js`
+/// A favicon filename that collides with a built-in site asset must be **refused**, not silently override `orionml.css` / `orionml.js`
 #[test]
 fn a_favicon_may_not_take_over_a_built_in_asset() {
     let dir = empty_dir();
@@ -658,7 +658,7 @@ fn a_favicon_may_not_take_over_a_built_in_asset() {
     assert!(message.contains("orionml.js"), "{message}");
 }
 
-/// favicon 与 logo 指到同一个文件是合理的：拷第二遍时内容相同，不该报重名
+/// A favicon and logo pointing to the same file is reasonable: the second copy has identical content, so it should not report a duplicate name
 #[test]
 fn a_favicon_and_logo_may_share_one_file() {
     let dir = empty_dir();
@@ -689,8 +689,8 @@ fn a_favicon_and_logo_may_share_one_file() {
     );
 }
 
-/// 顶栏里站点名**旁边**那个图标（`logo`）：拷进 `assets/`，每一页都带上它，
-/// 且地址按各自深度数对。**与 favicon 是两件事** —— 所以两条要分别能配、分别能关
+/// The icon **next to** the site name in the top bar (`logo`): copied into `assets/`, carried on every page,
+/// with the address counted correctly for depth. **Separate from favicon** — so each can be configured and disabled independently.
 #[test]
 fn a_logo_lands_next_to_the_site_name() {
     let dir = empty_dir();
@@ -701,7 +701,7 @@ fn a_logo_lands_next_to_the_site_name() {
 
     let config = root.join("oriondocs.toml");
     let text = std::fs::read_to_string(&config).expect("读得动");
-    // 骨架里 favicon 与 logo 都配了；这一条只留 logo
+    // The skeleton configures both favicon and logo; this test keeps only the logo
     std::fs::write(&config, text.replace("favicon = \"assets/logo.svg\"\n", "")).expect("改得下");
 
     let out = orionml(&root, &["build"]);
@@ -712,7 +712,7 @@ fn a_logo_lands_next_to_the_site_name() {
     );
 
     let home = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
-    // logo 与 favicon 是两件事：只配 logo 时，图标在顶栏而标签页没有那个 link
+    // logo and favicon are two things: with only logo configured, the icon is in the top bar and the tab has no link
     assert!(
         home.contains(r#"<img class="orionml-bar__logo" src="assets/logo.svg" alt="">"#),
         "顶栏该有那个图标：{home}"
@@ -722,7 +722,7 @@ fn a_logo_lands_next_to_the_site_name() {
         "没配 favicon 就不该有那个 link：{home}"
     );
 
-    // 深层页的地址要数对层数
+    // On deep pages the address must count the levels correctly
     assert!(orionml(&root, &["new", "指南/安装"]).status.success());
     assert!(orionml(&root, &["build"]).status.success());
     let deep = std::fs::read_to_string(root.join("build/指南/安装/index.html")).expect("读得动");
@@ -732,7 +732,7 @@ fn a_logo_lands_next_to_the_site_name() {
     );
 }
 
-/// `logo` 与 `favicon` 都指向同一张图 —— 那是常见写法，两者都要在，且互不影响
+/// `logo` and `favicon` pointing to the same image — a common setup; both must be present and independent
 #[test]
 fn logo_and_favicon_can_point_at_the_same_file() {
     let dir = empty_dir();
@@ -766,12 +766,12 @@ fn logo_and_favicon_can_point_at_the_same_file() {
     );
 }
 
-/// 不配 `logo` 就没有那个 `<img>` —— 顶栏只是少了它，站点名照旧
+/// Without `logo` there is no `<img>` — the top bar just lacks it; the site name stays
 #[test]
 fn without_a_logo_the_title_still_shows() {
     let dir = empty_dir();
     let root = init(dir.path());
-    // 骨架里配了 logo —— 把它去掉，验证「不提供就不显示」
+    // The skeleton configures logo — remove it to verify "not shown when not provided"
     let config = root.join("oriondocs.toml");
     let text = std::fs::read_to_string(&config).expect("读得动");
     std::fs::write(&config, text.replace("logo = \"assets/logo.svg\"\n", "")).expect("改得下");
@@ -784,13 +784,13 @@ fn without_a_logo_the_title_still_shows() {
     assert!(home.contains("orionml-bar__title"), "站点名照旧：{home}");
 }
 
-/// `-C, --dir`：**站在项目外头也能干活** —— 找项目、建页、出产物都以它为起点，
-/// 而不是以进程此刻所在的目录为起点
+/// `-C, --dir`: **can work from outside the project** — finding the project, creating pages, and producing output all start from it,
+/// not from the directory where the process currently sits
 #[test]
 fn the_workdir_flag_lets_you_work_from_outside_the_project() {
     let dir = empty_dir();
     let root = init(dir.path());
-    // 进程故意待在项目外面：不给 `-C` 的话，这里连 `oriondocs.toml` 都找不着
+    // The process deliberately stays outside the project: without `-C`, not even `oriondocs.toml` would be found here
     let elsewhere = dir.path().join("别处");
     std::fs::create_dir(&elsewhere).expect("造得出别处");
     let at = root.display().to_string();
@@ -809,7 +809,7 @@ fn the_workdir_flag_lets_you_work_from_outside_the_project() {
     assert!(!elsewhere.join("build").exists(), "产物不该长在别处");
 }
 
-/// 目录进不去就**当场**说清是哪个目录 —— 不是让后面每一条路都去报「找不到 oriondocs.toml」
+/// If the directory can't be entered, say **immediately** which directory — don't let every later path report "cannot find oriondocs.toml"
 #[test]
 fn the_workdir_flag_says_so_when_the_directory_is_not_there() {
     let dir = empty_dir();
@@ -823,8 +823,8 @@ fn the_workdir_flag_says_so_when_the_directory_is_not_there() {
     );
 }
 
-/// `-C` 与 `init` 后面那个 `[目录]` 是**两件事**：一个说站在哪儿、一个说建到哪儿，
-/// 后者相对前者算 —— `oriondocs -C 某处 init 子站` 就是 `某处/子站`
+/// `-C` and the `[dir]` after `init` are **two different things**: one says where you stand, the other where to create,
+/// and the latter is resolved relative to the former — `oriondocs -C somewhere init subsite` is `somewhere/subsite`
 #[test]
 fn init_builds_into_the_workdir_rather_than_the_process_dir() {
     let dir = empty_dir();
@@ -843,7 +843,7 @@ fn init_builds_into_the_workdir_rather_than_the_process_dir() {
     assert!(!elsewhere.join("子站").exists(), "不该长在进程当前目录下");
 }
 
-/// `--jobs` 只是并行度，不该改变产物：同一份项目用 1 和 4 个线程出，逐字节一致
+/// `--jobs` is only parallelism and must not change the output: the same project built with 1 and 4 threads is byte-for-byte identical
 #[test]
 fn jobs_do_not_change_the_output() {
     use std::collections::BTreeMap;
@@ -905,7 +905,7 @@ fn jobs_do_not_change_the_output() {
     assert_eq!(one, four, "并行与单线程的产物该完全一致");
 }
 
-/// `--clean` 不能删到项目外面：`build_dir = "../victim"` 必须在删除任何东西之前报错
+/// `--clean` must not delete outside the project: `build_dir = "../victim"` must error before deleting anything
 #[test]
 fn clean_refuses_a_build_dir_outside_the_project() {
     let dir = empty_dir();
@@ -936,7 +936,7 @@ fn clean_refuses_a_build_dir_outside_the_project() {
     );
 }
 
-/// 构建失败时旧站点不能被顶掉：先出到临时目录，全部成功才换名。
+/// On build failure the old site must not be replaced: output to a temp directory first, rename only after everything succeeds.
 #[test]
 fn a_failed_build_leaves_the_previous_site_untouched() {
     let dir = empty_dir();
@@ -944,7 +944,7 @@ fn a_failed_build_leaves_the_previous_site_untouched() {
     assert!(orionml(&root, &["build"]).status.success());
 
     let before = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
-    // 不是合法 UTF-8：读到这一页时整趟构建会失败
+    // Not valid UTF-8: reading this page fails the entire build
     std::fs::write(root.join("pages/坏页.orionml"), [0xff, 0xfe, 0xfd]).expect("写得下");
 
     let out = orionml(&root, &["build"]);
@@ -962,7 +962,7 @@ fn a_failed_build_leaves_the_previous_site_untouched() {
     assert!(stray.is_empty(), "临时/备份目录不该留在项目里：{stray:?}");
 }
 
-/// `build` 是**整目录替换**：上一次留下、这一次不再生成的文件不该继续留在产物里
+/// `build` is a **full directory replacement**: files left from last time that aren't generated this time must not remain in output
 #[test]
 fn a_rebuild_replaces_the_whole_site_dir() {
     let dir = empty_dir();
@@ -977,20 +977,20 @@ fn a_rebuild_replaces_the_whole_site_dir() {
     );
 }
 
-/// `::css` 进整页 `<style>` 并按内容去重；`::js` 仍外链成 `assets/orionml-<hash>.js`。
+/// `::css` goes into the page-wide `<style>` and is deduplicated by content; `::js` is still linked externally as `assets/orionml-<hash>.js`.
 #[test]
 fn custom_css_is_inlined_once_and_js_is_extracted() {
     let dir = empty_dir();
     let root = init(dir.path());
 
-    // 首页写两份相同的 ::css，外加一份 ::js
+    // Home page has two identical ::css blocks, plus one ::js
     std::fs::write(
         root.join("pages/index.orionml"),
         "# 首页\n\n::css:\n  .custom { color: red; }\n\n::css:\n  .custom { color: red; }\n\n::js:\n  console.log(1);\n",
     )
     .expect("写得下");
 
-    // 嵌套页引用同一份 ::css
+    // A nested page references the same ::css
     std::fs::create_dir_all(root.join("pages/指南")).expect("造得出目录");
     std::fs::write(
         root.join("pages/指南/页.orionml"),
@@ -1001,7 +1001,7 @@ fn custom_css_is_inlined_once_and_js_is_extracted() {
     let out = orionml(&root, &["build"]);
     assert!(out.status.success(), "build 失败：{}", stderr_of(&out));
 
-    // 资源文件只剩一份 js（`orionml.js` 是默认脚本，不算）
+    // Only one js asset file remains (`orionml.js` is the default script and doesn't count)
     let mut extracted: Vec<String> = std::fs::read_dir(root.join("build/assets"))
         .expect("有 assets 目录")
         .filter_map(|entry| entry.ok())
@@ -1011,7 +1011,7 @@ fn custom_css_is_inlined_once_and_js_is_extracted() {
     extracted.sort();
     assert_eq!(extracted.len(), 1, "该只有一份 js：{extracted:?}");
 
-    // 首页的 ::css 进 head 的 <style>，重复内容只出现一次
+    // The home page's ::css goes into <style> in head; duplicate content appears only once
     let index = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
     assert!(!index.contains("href=\"assets/orionml-"), "{index}");
     assert!(index.contains("src=\"assets/orionml-"), "{index}");
@@ -1021,13 +1021,13 @@ fn custom_css_is_inlined_once_and_js_is_extracted() {
         "重复的 ::css 只该出现一次：{index}"
     );
 
-    // 嵌套页同样把样式放在自己的 head 里
+    // Nested page also puts its styles in its own head
     let nested = std::fs::read_to_string(root.join("build/指南/页/index.html")).expect("读得动");
     assert!(nested.contains(".custom { color: red; }"), "{nested}");
 }
 
-/// 选项卡里的 `::css` / `::js` 在站点模式下只生成静态文件与占位符，
-/// 不请求任何接口 —— 产物仍然是一整套可以拷走的静态目录。
+/// `::css` / `::js` inside tabs in site mode only generate static files and placeholders,
+/// without requesting any endpoint — the output is still a self-contained static directory that can be copied away.
 #[test]
 fn deferred_tab_assets_build_as_static_files() {
     let dir = empty_dir();
@@ -1052,11 +1052,11 @@ fn deferred_tab_assets_build_as_static_files() {
         html.contains("data-orionml-href=\"assets/orionml-"),
         "{html}"
     );
-    // 外链模式不把动态内容塞进页面
+    // External-link mode doesn't stuff dynamic content into the page
     assert!(!html.contains(".north-only"), "{html}");
     assert!(!html.contains(".south-only"), "{html}");
 
-    // 两份 CSS 与一份 JS 都真的写进了静态 assets/
+    // Both CSS files and the one JS file are actually written into static assets/
     let assets = root.join("build/assets");
     let mut css = 0;
     let mut js = 0;
@@ -1077,7 +1077,7 @@ fn deferred_tab_assets_build_as_static_files() {
     assert_eq!(js, 1, "面板脚本该落盘");
 }
 
-/// 标题来自渲染报告里的标题结构：缩进的 `#` 也算，不再靠列首扫描
+/// Title comes from the heading structure in the render report: indented `#` counts too, no longer relying on column-start scanning
 #[test]
 fn an_indented_heading_becomes_the_page_title() {
     let dir = empty_dir();
@@ -1090,8 +1090,8 @@ fn an_indented_heading_becomes_the_page_title() {
     assert!(html.contains("<h1"), "{html}");
 }
 
-/// 报告里的块问题来自渲染现场，不是数 HTML 里的类名 —— 代码/正文里写着
-/// `template--problem` 不能被算成问题
+/// Block problems in the report come from the render site, not by counting class names in HTML — `template--problem`
+/// written in code/body text must not be counted as a problem
 #[test]
 fn code_that_looks_like_a_problem_box_is_not_counted() {
     let dir = empty_dir();
@@ -1108,7 +1108,7 @@ fn code_that_looks_like_a_problem_box_is_not_counted() {
     assert!(report.contains("没有红链，也没有块问题"), "{report}");
 }
 
-/// 配置里的 `pages_dir` 自己是一条指向项目外的符号链接：在读取任何页面之前拒绝
+/// The `pages_dir` in config is itself a symlink pointing outside the project: refuse before reading any page
 #[test]
 fn a_symlinked_pages_dir_is_refused() {
     let dir = empty_dir();
@@ -1125,7 +1125,7 @@ fn a_symlinked_pages_dir_is_refused() {
     assert!(!root.join("build/index.html").is_file(), "不该出站点");
 }
 
-/// 绝对路径同样不能把构建带到项目外面
+/// Absolute paths likewise cannot lead the build outside the project
 #[test]
 fn an_absolute_config_path_is_refused() {
     let dir = empty_dir();
@@ -1151,7 +1151,7 @@ fn an_absolute_config_path_is_refused() {
     assert!(!outside.join("index.html").exists(), "不该写到项目外");
 }
 
-/// `oriondocs new` 的页名可以带子目录，但那一层若是符号链接，不能把文件写到项目外
+/// `oriondocs new` page names may include subdirectories, but if that level is a symlink, files must not be written outside the project
 #[test]
 fn new_refuses_a_symlinked_subdirectory() {
     let dir = empty_dir();
@@ -1167,7 +1167,7 @@ fn new_refuses_a_symlinked_subdirectory() {
     assert!(!outside.join("新页.orionml").exists(), "不该写到项目外");
 }
 
-/// 配置里附带的 CSS 也在运行目录边界内 —— 项目外的一律不读
+/// Extra CSS in config is also within the run-directory boundary — never read anything outside the project
 #[test]
 fn extra_css_outside_the_project_is_refused() {
     let dir = empty_dir();
@@ -1185,7 +1185,7 @@ fn extra_css_outside_the_project_is_refused() {
     assert!(message.contains(".."), "{message}");
 }
 
-/// 连 `oriondocs.toml` 自己也不能是通往项目外的符号链接
+/// Even `oriondocs.toml` itself cannot be a symlink leading outside the project
 #[test]
 fn a_symlinked_config_file_is_refused() {
     let dir = empty_dir();
@@ -1200,7 +1200,7 @@ fn a_symlinked_config_file_is_refused() {
     assert!(message.contains("符号链接"), "{message}");
 }
 
-/// 改 `oriondocs.toml` 里的 footer，其他内容原样保留
+/// Change footer in `oriondocs.toml`, keeping all other content as-is
 fn set_footer(root: &Path, footer: &str) {
     let config = root.join("oriondocs.toml");
     let text = std::fs::read_to_string(&config).expect("读得动");
@@ -1220,7 +1220,7 @@ fn set_footer(root: &Path, footer: &str) {
     std::fs::write(config, changed).expect("改得下");
 }
 
-/// footer 允许行内 Markdown，渲染结果不能再包一层 `<p>`
+/// footer allows inline Markdown; the rendered result must not be wrapped in another `<p>`
 #[test]
 fn footer_markdown_is_rendered_inline() {
     let dir = empty_dir();
@@ -1240,7 +1240,7 @@ fn footer_markdown_is_rendered_inline() {
     );
 }
 
-/// footer 的关键约束：只接受行内结果，块内容要拒绝
+/// Key constraint for footer: accepts only inline results; block content must be refused
 #[test]
 fn a_block_footer_is_refused() {
     let dir = empty_dir();
@@ -1253,7 +1253,7 @@ fn a_block_footer_is_refused() {
     assert!(message.contains("footer 只支持行内内容"), "{message}");
 }
 
-/// footer 里的站内链接也要走项目解析器，并按当前页的深度算地址
+/// Internal links in footer also use the project resolver, with addresses computed for the current page's depth
 #[test]
 fn footer_internal_links_use_the_page_resolver() {
     let dir = empty_dir();
@@ -1279,7 +1279,7 @@ fn footer_internal_links_use_the_page_resolver() {
     assert!(!home.contains("orionml-wikilink--missing"), "{home}");
 }
 
-/// footer 里认不出的站内链接也要进构建报告
+/// Unrecognized internal links in footer also go into the build report
 #[test]
 fn a_missing_footer_link_is_reported() {
     let dir = empty_dir();
@@ -1297,7 +1297,7 @@ fn a_missing_footer_link_is_reported() {
     assert!(message.contains("footer → [[不存在的页面]]"), "{message}");
 }
 
-/// footer 的解析必须带上项目模板：行内模板也可能来自 templates/
+/// Footer resolution must include project templates: inline templates may also come from templates/
 #[test]
 fn footer_can_use_a_project_template() {
     let dir = empty_dir();
@@ -1318,7 +1318,7 @@ fn footer_can_use_a_project_template() {
     assert!(!footer.contains("template--unknown"), "{footer}");
 }
 
-/// 站点可以自己换 shell 模板与三份前端资源；`--builtin` 则完全回到内建版本。
+/// A site can replace its shell template and three frontend assets; `--builtin` fully reverts to the built-in versions.
 #[test]
 fn a_site_can_replace_its_shell_and_frontend_assets() {
     let dir = empty_dir();
@@ -1355,7 +1355,7 @@ fn a_site_can_replace_its_shell_and_frontend_assets() {
             .contains("custom-site-js")
     );
 
-    // 内建模式：模板与资源都回内建版本，自定义的一个字节都不进产物
+    // Built-in mode: template and assets revert to built-in versions; none of the custom bytes enter the output
     let out = orionml(&root, &["build", "--builtin"]);
     assert!(
         out.status.success(),
@@ -1369,7 +1369,7 @@ fn a_site_can_replace_its_shell_and_frontend_assets() {
     assert!(css.contains("--orionml-bg"), "内建模式该用内建样式：{css}");
 }
 
-/// 自定义模板少了 `{{body}}` 只警告，不阻止构建：作者可能是有意省略。
+/// A custom template missing `{{body}}` only warns and doesn't block the build: the author may have omitted it intentionally.
 #[test]
 fn a_template_missing_placeholders_warns_but_builds() {
     let dir = empty_dir();
@@ -1389,12 +1389,12 @@ fn a_template_missing_placeholders_warns_but_builds() {
     assert!(stderr.contains("body"), "{stderr}");
     let html = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
     assert!(
-        !html.contains("欢迎使用 OrionML"),
+        !html.contains("Welcome to OrionML"),
         "缺少 {{body}} 占位符时正文不应出现：{html}"
     );
 }
 
-/// `oriondocs repair` 恢复四份默认文件；旧文件留在 `.bak`，再修一次留 `.bak.1`。
+/// `oriondocs repair` restores four default files; old files are kept at `.bak`, and a second repair keeps `.bak.1`.
 #[test]
 fn repair_restores_defaults_and_keeps_backups() {
     let dir = empty_dir();
@@ -1423,7 +1423,7 @@ fn repair_restores_defaults_and_keeps_backups() {
         "BROKEN CSS"
     );
 
-    // 第二次修复：上一份 .bak 不能丢，改用 .bak.1
+    // Second repair: the previous .bak must not be lost; use .bak.1 instead
     let out = orionml(&root, &["repair"]);
     assert!(out.status.success(), "repair 失败：{}", stderr_of(&out));
     assert!(root.join("template.html.bak.1").is_file());
@@ -1434,7 +1434,7 @@ fn repair_restores_defaults_and_keeps_backups() {
     );
 }
 
-/// 没有自定义文件的旧项目继续用内建模板与资源。
+/// Old projects without custom files continue using the built-in template and assets.
 #[test]
 fn a_project_without_custom_shell_files_still_builds() {
     let dir = empty_dir();
@@ -1459,7 +1459,7 @@ fn a_project_without_custom_shell_files_still_builds() {
     );
 }
 
-/// `--builtin` 也跳过 extra_css / extra_js / override；普通模式则照常使用。
+/// `--builtin` also skips extra_css / extra_js / override; normal mode uses them as usual.
 #[test]
 fn builtin_mode_ignores_extra_and_override_content() {
     let dir = empty_dir();

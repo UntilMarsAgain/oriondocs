@@ -4,48 +4,48 @@ use clap::Args;
 
 use super::help::{HELP_TEMPLATE, HELP_TEMPLATE_BARE};
 
-/// `oriondocs init` —— 建项目骨架。
+/// `oriondocs init` — create the project skeleton.
 #[derive(Args, Debug)]
 #[command(
-    next_help_heading = "选项",
+    next_help_heading = "Options",
     disable_help_flag = true,
     disable_version_flag = true,
     help_template = HELP_TEMPLATE,
-    override_usage = "oriondocs init [选项] [目录]"
+    override_usage = "oriondocs init [OPTIONS] [DIR]"
 )]
 pub struct Init {
-    /// 项目目录；不给就是当前目录
-    #[arg(value_name = "目录", help_heading = "参数")]
+    /// Project directory; uses the current directory if omitted
+    #[arg(value_name = "DIR", help_heading = "Arguments")]
     pub dir: Option<PathBuf>,
 
-    /// 站点名（写进 oriondocs.toml 的 site_name）
-    #[arg(long, value_name = "名字")]
+    /// Site name (written to `site_name` in `oriondocs.toml`)
+    #[arg(long, value_name = "NAME")]
     pub name: Option<String>,
 }
 
-/// `oriondocs new` —— 新建一页。
+/// `oriondocs new` — create a new page.
 #[derive(Args, Debug)]
 #[command(
-    next_help_heading = "选项",
+    next_help_heading = "Options",
     disable_help_flag = true,
     disable_version_flag = true,
     help_template = HELP_TEMPLATE,
-    override_usage = "oriondocs new [选项] <页名>"
+    override_usage = "oriondocs new [OPTIONS] <PAGE>"
 )]
 pub struct New {
-    /// 页名；带 `指南/入门` 这样的子目录也行，目录会自动建
-    #[arg(value_name = "页名", help_heading = "参数")]
+    /// Page name; subdirectories like `guide/getting-started` are allowed and will be created automatically
+    #[arg(value_name = "PAGE", help_heading = "Arguments")]
     pub name: String,
 
-    /// 这一页的标题（默认取页名的最后一段）
-    #[arg(short, long, value_name = "标题")]
+    /// Title of this page (defaults to the last segment of the page name)
+    #[arg(short, long, value_name = "TITLE")]
     pub title: Option<String>,
 }
 
-/// `oriondocs repair` —— 把站点模板与三份前端资源恢复成内建版本。
+/// `oriondocs repair` — restore the site template and three frontend assets to the built-in versions.
 #[derive(Args, Debug)]
 #[command(
-    next_help_heading = "选项",
+    next_help_heading = "Options",
     disable_help_flag = true,
     disable_version_flag = true,
     help_template = HELP_TEMPLATE_BARE,

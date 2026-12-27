@@ -1,9 +1,12 @@
-//! `oriondocs new` —— 在 `pages/` 下新建一页。
+//! `oriondocs new` — create a new page under `pages/`.
 //!
-//! 页名带 `指南/入门` 这样的子目录也行，目录会自动建 —— 站点的一级层就是文件系统
-//! 里的目录（见 [`crate::project::site`]），不必再有一份「哪些页归哪一栏」的清单。
+//! Page names may include subdirectories such as `guides/getting-started`; the
+//! directories are created automatically — the site's top-level sections are just
+//! directories in the filesystem (see [`crate::project::site`]), so there is no need
+//! for a separate "which pages belong to which section" list.
 //!
-//! **不覆盖**：那一页存在就是作者写了，点名让它消失是另一件事（要删就 `rm`，看得见）。
+//! **Never overwrites**: if that page exists, the author wrote it; making it vanish
+//! on request is a different matter (to delete it, use `rm` — visible and explicit).
 
 use std::path::{Path, PathBuf};
 
@@ -12,7 +15,7 @@ use crate::project::{Project, shown, write_file};
 
 use tracing::info;
 
-/// 新页的骨架。`{{title}}` 与 `{{home}}` 由 [`create`] 换掉
+/// The skeleton for a new page. `{{title}}` and `{{home}}` are replaced by [`create`].
 const SKELETON: &str = "\
 # {{title}}
 
@@ -24,10 +27,12 @@ pub fn run(options: &New) -> Result<(), String> {
     create(&project, options)
 }
 
-/// 已经在项目里了，建一页。
+/// Already inside a project; create a page.
 ///
-/// 与 [`run`] 分开是为了能直接测：**测试里换进程当前目录是有并发风险的**，
-/// 而这里要验的每一件事（页名校验、不覆盖、回首页那条）都与「从哪儿敲的命令」无关。
+/// Separated from [`run`] so it can be tested directly: **changing the process's
+/// current directory in tests is a concurrency risk**, and everything verified here
+/// (page name validation, not overwriting, the back-to-home link) is independent of
+/// "where the command was run from".
 fn create(project: &Project, options: &New) -> Result<(), String> {
     let pages = project.pages_dir();
     if !pages.is_dir() {
@@ -53,8 +58,9 @@ fn create(project: &Project, options: &New) -> Result<(), String> {
         return Err(format!("{} 已经在了", shown(&path)));
     }
 
-    // 回首页那条只在**真有首页**时加 —— 指一个不存在的页就是一条红链。
-    // 首页的键来自 oriondocs.toml 的 `index`，不再写死叫 `index` 的那一页。
+    // The back-to-home link is added only when a home page **actually exists** —
+    // pointing at a nonexistent page would be a broken link. The home page key comes
+    // from `index` in oriondocs.toml, no longer hard-coded to the page named `index`.
     let home_key = crate::project::site::normalize(&project.config.index)
         .ok_or_else(|| "index 不能为空：它是首页的页键".to_string())?;
     let home = if has_home_page(&pages, &home_key) {
@@ -74,23 +80,26 @@ fn create(project: &Project, options: &New) -> Result<(), String> {
     Ok(())
 }
 
-/// 页名校验：先按命令行习惯把反斜杠当分隔符，再走站点扫描那一套键校验。
+/// Page name validation: first treat backslashes as separators per command-line
+/// convention, then apply the same key validation as the site scanner.
 ///
-/// 这里能建的页，`Site::collect` 就得收得下 —— 两边各写一份校验的话，总会有
-/// 一边先放过去、另一边再报错，而那时文件已经建出来了。
+/// Any page creatable here must be accepted by `Site::collect` — if each side wrote
+/// its own validation, one side would eventually let something through that the other
+/// rejects, and by then the file would already exist.
 fn check(name: &str) -> Result<String, String> {
     let trimmed = name.trim().replace('\\', "/");
     crate::project::site::check_key(&trimmed).map_err(|why| format!("页名不能用：{why}"))?;
     Ok(trimmed)
 }
 
-/// 键 → 源文件路径：`<页名>.orionml`
+/// Key → source file path: `<page name>.orionml`.
 fn source_of(key: &str) -> PathBuf {
     source_with(key, ".orionml")
 }
 
-/// 键 → 带指定后缀的源文件路径。后缀是**追加**的，不是 `set_extension`：
-/// 页名最后一段自己带点时（`2.0`），`set_extension` 会把 `.0` 顶掉。
+/// Key → source file path with the given suffix. The suffix is **appended**, not
+/// set via `set_extension`: when the last segment of the page name contains a dot
+/// (e.g. `2.0`), `set_extension` would clobber the `.0`.
 fn source_with(key: &str, suffix: &str) -> PathBuf {
     let mut path = PathBuf::new();
     for segment in key.split('/') {
@@ -100,7 +109,7 @@ fn source_with(key: &str, suffix: &str) -> PathBuf {
     path
 }
 
-/// 指定的首页在不在（只认 `.orionml`）
+/// Whether the configured home page exists (only `.orionml` is recognized).
 fn has_home_page(pages: &Path, key: &str) -> bool {
     [".orionml"]
         .iter()
@@ -113,7 +122,7 @@ mod tests {
     use crate::cli::options::Init;
     use crate::project::site::Site;
 
-    /// 一个建好骨架的项目，以及那个项目本身
+    /// A project with a freshly created skeleton, plus the project itself.
     fn scaffold() -> (tempfile::TempDir, Project) {
         let dir = tempfile::tempdir().expect("造得出临时目录");
         let root = dir.path().join("站点");
@@ -136,8 +145,9 @@ mod tests {
         )
     }
 
-    /// 新页要落对地方、也要扫得回来：`pages/指南/入门.orionml` 建出来，站点一扫就得有它 ——
-    /// 差一点，作者建了页，`build` 里却找不到
+    /// A new page must land in the right place and be discoverable again:
+    /// `pages/guides/getting-started.orionml` is created and the site scan must find
+    /// it — if it's off by a bit, the author creates a page that `build` can't find.
     #[test]
     fn a_new_page_lands_in_pages_and_gets_picked_up() {
         let (_dir, project) = scaffold();
@@ -152,9 +162,11 @@ mod tests {
         assert!(site.by_key("指南/入门").is_some(), "{:?}", site.pages());
     }
 
-    /// 页名里的点是**页名的一部分**，不是分隔符 —— 文件名与键都得留着它。
+    /// A dot in a page name is **part of the page name**, not a separator — both the
+    /// filename and the key must keep it.
     ///
-    /// 用 `set_extension` 的话 `2.0` 会变成 `2`：文件盖住已有的另一页，键也变了
+    /// With `set_extension`, `2.0` would become `2`: the file would overwrite another
+    /// existing page and the key would change too.
     #[test]
     fn a_dotted_page_name_keeps_its_dot() {
         let (_dir, project) = scaffold();
@@ -163,12 +175,14 @@ mod tests {
         let path = project.pages_dir().join("2.0.orionml");
         assert!(path.is_file(), "没建出 {}", path.display());
 
-        // 键也还是 `2.0` —— 与站点扫描那边（`strip_suffix` 只认 `.orionml`）对得上
+        // The key is still `2.0` — matching the site scanner (whose `strip_suffix`
+        // only recognizes `.orionml`).
         let site = Site::collect(&project.pages_dir(), &project.config.index).expect("扫得动");
         assert!(site.by_key("2.0").is_some(), "{:?}", site.pages());
     }
 
-    /// 骨架那一页在，那条「回首页」就该有；它是一个站内链接，不是红链
+    /// When the skeleton's home page exists, the "back to home" link should be
+    /// there; it is an internal link, not a broken one.
     #[test]
     fn the_back_link_is_only_added_when_there_is_a_home_page() {
         let (_dir, project) = scaffold();
@@ -184,7 +198,7 @@ mod tests {
         assert!(!without.contains("回首页"), "没有首页就不该指它：{without}");
     }
 
-    /// `--title` 覆盖页名，标题与文件名不必一致
+    /// `--title` overrides the page name; the title and filename need not match.
     #[test]
     fn the_title_can_differ_from_the_file_name() {
         let (_dir, project) = scaffold();
@@ -202,7 +216,7 @@ mod tests {
         assert!(text.starts_with("# 关于"), "{text}");
     }
 
-    /// 已有的一页不覆盖
+    /// An existing page is not overwritten.
     #[test]
     fn an_existing_page_is_not_overwritten() {
         let (_dir, project) = scaffold();
@@ -217,7 +231,7 @@ mod tests {
         );
     }
 
-    /// 页名是 `pages/` 里的相对路径，不许往上跑
+    /// The page name is a relative path inside `pages/` and may not climb upward.
     #[test]
     fn a_page_name_may_not_climb_out_of_pages() {
         for name in [
@@ -234,7 +248,8 @@ mod tests {
         assert_eq!(check("入门").unwrap(), "入门");
     }
 
-    /// Windows 保留名在这里就该拒 —— 等 `Site::collect` 再报时，文件已经建出来了
+    /// Windows reserved names must be rejected here — by the time `Site::collect`
+    /// reports them, the file would already have been created.
     #[test]
     fn a_reserved_page_name_is_refused_before_a_file_exists() {
         let (_dir, project) = scaffold();
@@ -248,7 +263,8 @@ mod tests {
         }
     }
 
-    /// `pages_dir` 指错了要说清是哪个目录 —— 报错里带路径，作者不用自己猜
+    /// If `pages_dir` points to the wrong place, say which directory it was — include
+    /// the path in the error so the author doesn't have to guess.
     #[test]
     fn a_missing_pages_directory_says_where_it_looked() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -263,7 +279,7 @@ mod tests {
         assert!(message.contains("根本没有这个"), "{message}");
     }
 
-    /// 参数解析：`new` 的页名是必填的
+    /// Argument parsing: the page name for `new` is required.
     #[test]
     fn new_parses_its_page_name() {
         use crate::cli::options::{Cli, Command};

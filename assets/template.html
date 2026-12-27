@@ -10,8 +10,8 @@
 {{styles}}
 <noscript>
 <style>
-/* 没有 JS 时把「一次只露一节」的结构展开：选项卡全部显示并带上节标题，
- * 折叠的导航框也展开。与组件自己的 @media print 是同一套降级。 */
+/* Without JS, expand the "one section at a time" structure: show all tabs with their section
+ * labels, and expand collapsed nav boxes too. Same fallback as the components' own @media print. */
 .orionml-content .orionml-tabs__bar { display: none; }
 .orionml-content .orionml-tabs__panel[hidden] { display: block !important; }
 .orionml-content .orionml-tabs__panel::before {

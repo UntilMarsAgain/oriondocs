@@ -1,23 +1,23 @@
-//! 正文里**引用的那些本地文件**：扫出来、拷进 `assets/`、把地址改到那儿去。
+//! **Local files referenced in the body text**: find them, copy them into `assets/`, and rewrite their addresses to point there.
 //!
-//! ## 为什么非得改地址
+//! ## Why the addresses have to change
 //!
-//! 产物是目录式的：`pages/指南/入门.orionml` 落到 `build/指南/入门/index.html`。而正文
-//! 里的 `图.png` 是照**源文件**那一层写的（`pages/指南/图.png`），到了产物里它指的
-//! 却是 `build/指南/入门/图.png` —— 深了一层，因为页面自己多了一层目录。
+//! Output is directory-based: `pages/guide/getting-started.orionml` becomes `build/guide/getting-started/index.html`. Meanwhile,
+//! `diagram.png` in the body text is written relative to the **source file** level (`pages/guide/diagram.png`); in the output,
+//! it refers to `build/guide/getting-started/diagram.png` — one level deeper, because the page itself gains a directory level.
 //!
-//! 所以只有两条路：要么把每个资源**拷进引用它的那一页的目录**（地址一个字不改，
-//! 代价是同一张图被拷几十遍），要么把地址**改到共享的 `assets/`**（资源只有一份，
-//! 代价是要动 HTML）。这里选后者：`assets/` 已经是站点资源待的地方（样式、脚本、
-//! favicon 都在那儿），一处就够。
+//! So there are only two options: either copy each asset **into the directory of the page that references it** (addresses stay
+//! exactly as they are, at the cost of the same image being copied dozens of times), or rewrite the addresses to the **shared `assets/`**
+//! (one copy of each asset, at the cost of modifying HTML). We choose the latter here: `assets/` is already where site assets live (styles, scripts,
+//! favicon), so one place is enough.
 //!
-//! ## 只认本地相对地址
+//! ## Only local relative addresses are recognized
 //!
-//! 带协议的（`https:`、`data:`）、以 `/` 开头的（站点根绝对地址）、`#` 开头的，
-//! 一律不动 —— 那不是「一个文件」，或者不是这个工具该去替它找的东西。
+//! Addresses with a scheme (`https:`, `data:`), starting with `/` (site-root-absolute), or starting with `#`
+//! are left untouched — they are not "a file", or not something this tool should look up.
 //!
-//! 解析出来**不在 `pages/` 里面**的一律不拷：一条 `../../../etc/passwd` 到了这一步
-//! 会变成站点里一个可下载的文件，而引用它的是一篇正文。
+//! Anything that resolves **outside `pages/`** is not copied: a `../../../etc/passwd` at this point
+//! would become a downloadable file in the site, referenced from an article.
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -26,44 +26,44 @@ use lol_html::{HtmlRewriter, Settings, element};
 
 use crate::support::url;
 
-/// 扫完一页的结果
+/// Result of scanning a page
 #[derive(Debug, Default)]
 pub struct Scan {
-    /// 改好了地址的 HTML
+    /// HTML with rewritten addresses
     pub html: String,
-    /// 每一处引用各记一条；同一个目标在拷贝时去重
+    /// One entry per reference; the same target is deduplicated when copying
     pub wanted: Vec<Wanted>,
-    /// 指了但 `pages/` 里找不到的
+    /// Referenced but not found under `pages/`
     pub missing: Vec<String>,
 }
 
-/// 一个待拷贝的资源
+/// An asset to be copied
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Wanted {
-    /// 源文件的完整路径
+    /// Full path of the source file
     pub from: PathBuf,
-    /// 产物里的位置（`build/assets/…`）
+    /// Destination in the output (`build/assets/…`)
     pub to: PathBuf,
 }
 
-/// 一页的上下文：地址是相对**源文件那一层**写的，产物在别处
+/// Context for a page: addresses are relative to the **source file** level, while output lives elsewhere
 #[derive(Debug, Clone)]
 pub struct Context<'a> {
-    /// 这一页的源文件**目录**
+    /// **Directory** of this page's source file
     pub page_dir: &'a Path,
-    /// 正文目录（资源不许跑出它）
+    /// Content directory (assets may not escape it)
     pub pages_dir: &'a Path,
-    /// 产物里 `assets/` 的完整路径
+    /// Full path of `assets/` in the output
     pub assets_dir: &'a Path,
-    /// 页面上指到 `assets/` 的**相对**前缀（`../assets` 那样，按页深算）
+    /// **Relative** prefix to `assets/` in the page (like `../assets`, computed from page depth)
     pub assets_prefix: &'a str,
 }
 
-/// 扫一遍正文里的地址：本地相对的那些改写到 `assets/`，其余原样留着。
+/// Scan addresses in the body text: rewrite local relative ones to `assets/`, leaving everything else as is.
 ///
-/// 只认**标签里的属性**。正文、注释、`<script>`/`<style>` 的内容里出现
-/// `src="图.png"` 是字面量，不是属性，不能改写。改写交给 `lol_html`：
-/// 它按流式解析过一遍，没被改到的字节原样透传。
+/// Only recognizes **attributes in tags**. A `src="image.png"` appearing in text, comments, or `<script>`/`<style>` content
+/// is a literal, not an attribute, and must not be rewritten. Rewriting is handled by `lol_html`:
+/// it performs a streaming parse pass and passes through unmodified bytes unchanged.
 pub fn scan(html: &str, context: &Context) -> Result<Scan, String> {
     let owned = OwnedContext::new(context);
     let wanted = Arc::new(Mutex::new(Vec::new()));
@@ -126,7 +126,7 @@ pub fn scan(html: &str, context: &Context) -> Result<Scan, String> {
     })
 }
 
-/// 处理函数要求 `'static`，这里把借用来的上下文拷成自己的一份
+/// The handler requires `'static`, so copy the borrowed context into an owned copy here
 struct OwnedContext {
     page_dir: PathBuf,
     pages_dir: PathBuf,
@@ -191,24 +191,24 @@ fn is_asset_attr(name: &str) -> bool {
         || name.eq_ignore_ascii_case("poster")
 }
 
-/// 一个本地地址为什么没被拷 —— 前者不进报告，后者要报
+/// Why a local address was not copied — the former is not reported, the latter is
 enum Skip {
-    /// 不是这个工具该管的东西：带协议的、根绝对地址、锚点、另一个页面
+    /// Not something this tool handles: has a scheme, root-absolute, anchor, or another page
     NotOurs(&'static str),
-    /// 像是要指一个文件，而那儿没有 —— 这才是要报给作者的一笔
+    /// Looks like it points to a file, but none exists there — this is what should be reported to the author
     Missing(String),
 }
 
-/// 一个本地相对地址解出来是：源文件在哪儿、产物里该放哪儿
+/// A local relative address resolves to: where the source file is and where it belongs in the output
 fn resolve(value: &str, context: &Context) -> Result<(PathBuf, PathBuf), Skip> {
-    // 已经是产物里的资源地址（`assets/orionml-…` 或 `../assets/orionml-…`）——
-    // 那是 `::css` / `::js` 的站点模式自己写出去的链接，不必再去 `pages/` 找
+    // Already an asset address in the output (`assets/orionml-…` or `../assets/orionml-…`) —
+    // those are links generated by `::css` / `::js` site mode themselves; no need to look under `pages/`
     let prefix = context.assets_prefix.trim_start_matches("./");
     if value.starts_with(&format!("{prefix}/orionml-")) {
         return Err(Skip::NotOurs("已经是产物里的资源"));
     }
-    // 以 `/` 结尾的是**站内地址**（本页解析器给出去的每一条都以 `/` 收尾），
-    // 不是文件 —— 别去 `pages/另一页/` 那儿找一个目录
+    // Values ending in `/` are **site-internal addresses** (every one emitted by this page's resolver ends with `/`),
+    // not files — do not look for a directory under `pages/another-page/`
     if value.trim().is_empty()
         || value.starts_with('/')
         || value.ends_with('/')
@@ -218,10 +218,10 @@ fn resolve(value: &str, context: &Context) -> Result<(PathBuf, PathBuf), Skip> {
     {
         return Err(Skip::NotOurs("不是本地相对地址"));
     }
-    // 进来的地址可能**已经被转义过**：markdown-it 对 `href` / `src` 会把非 ASCII 转成
-    // `%E6…`，`targets::encode_target_spaces` 会把链接目标里的空格补成 %20，`::image src=`
-    // 里的 `&` 也会被转义。判「文件在不在」用的是**解码之后**的那一份 —— 拿转义串去找
-    // 文件永远找不到；而解不出 UTF-8 就退回作者写下的原串，报告要说的正是那一份
+    // Incoming addresses may **already be escaped**: markdown-it turns non-ASCII in `href` / `src` into
+    // `%E6…`, `targets::encode_target_spaces` pads spaces in link targets with %20, and `&` in
+    // `::image src=` is escaped too. Checking whether the file exists uses the **decoded** form — an escaped
+    // string will never match a file; if it cannot be decoded as UTF-8, fall back to the string the author wrote, which is what the report should show
     let decoded = url::decode_exact(value).unwrap_or_else(|| value.to_string());
     let source = normalize(&context.page_dir.join(&decoded));
     let Ok(relative) = source.strip_prefix(context.pages_dir) else {
@@ -230,7 +230,7 @@ fn resolve(value: &str, context: &Context) -> Result<(PathBuf, PathBuf), Skip> {
     if relative.as_os_str().is_empty() || relative.starts_with("..") {
         return Err(Skip::NotOurs("跑出正文目录了"));
     }
-    // 页面自己算一个：引用它自己的那一页不算资源
+    // A page counts as itself: a reference to its own page is not an asset
     let is_page = source
         .extension()
         .and_then(|ext| ext.to_str())
@@ -238,10 +238,10 @@ fn resolve(value: &str, context: &Context) -> Result<(PathBuf, PathBuf), Skip> {
     if is_page {
         return Err(Skip::NotOurs("那是另一个页面"));
     }
-    // 符号链接不拷：链接指向哪里是链接自己的事，而资源扫描只该收
-    // `pages/` 里真实存在的文件。跟过去就可能把外面的东西带进产物。
-    // 不能只看最后一级：`pages/link -> /outside` 时，`link/secret.png`
-    // 的最后一级是普通文件，真正的越界发生在中间那一级。
+    // Do not copy symlinks: where a link points is the link's own business, and asset scanning should only collect
+    // real files under `pages/`. Following them could bring things from outside into the output.
+    // Checking only the final component is not enough: with `pages/link -> /outside`, the final component of `link/secret.png`
+    // is a regular file, while the actual escape happens at an intermediate component.
     if has_symlink_component(context.pages_dir, relative) {
         return Err(Skip::Missing(format!(
             "{decoded}（路径里有符号链接，不拷）"
@@ -266,7 +266,7 @@ fn resolve(value: &str, context: &Context) -> Result<(PathBuf, PathBuf), Skip> {
     Ok((source, target))
 }
 
-/// `root` 到 `relative` 的每一级（含根）都不能是符号链接。
+/// Neither `root` nor any component from `root` to `relative` may be a symlink.
 fn has_symlink_component(root: &Path, relative: &Path) -> bool {
     let mut current = root.to_path_buf();
     if matches!(
@@ -287,7 +287,7 @@ fn has_symlink_component(root: &Path, relative: &Path) -> bool {
     false
 }
 
-/// `foo.png` 里带 `:` 吗 —— 带了就当协议（`https:`、`data:`），不当文件名
+/// Does `foo.png` contain `:` — if so, treat it as a scheme (`https:`, `data:`), not a filename
 fn has_scheme(value: &str) -> bool {
     match value.find(':') {
         Some(at) => !value[..at].contains('/'),
@@ -295,7 +295,7 @@ fn has_scheme(value: &str) -> bool {
     }
 }
 
-/// `a/./b/../c` → `a/c`。纯字面，不去碰文件系统（那些路径多半还不存在）
+/// `a/./b/../c` → `a/c`. Purely lexical; does not touch the filesystem (those paths mostly do not exist yet)
 fn normalize(path: &Path) -> PathBuf {
     let mut out: Vec<std::ffi::OsString> = Vec::new();
     for part in path.components() {
@@ -310,11 +310,11 @@ fn normalize(path: &Path) -> PathBuf {
     out.iter().collect()
 }
 
-/// 把待拷贝的那些真的拷过去（一个目标已经拷过就跳过）。
+/// Actually copy the files to be copied (skip a target that has already been copied).
 ///
-/// **产物目录里已经有的同名文件不覆盖**：那里放着 `orionml.js`、`orionml.css`、
-/// `site.css` 与 favicon/logo —— 都是全站每页会加载的东西。页面资源悄悄换掉
-/// 其中一份，等于让正文作者给整站塞脚本；重名就报错，由作者改名。
+/// **Do not overwrite an existing file with the same name in the output directory**: it holds `orionml.js`, `orionml.css`,
+/// `site.css`, and the favicon/logo — things loaded on every page of the site. Silently replacing one of them with a page asset
+/// would let an author inject a script into the whole site; report an error on a name collision and let the author rename it.
 pub fn copy(wanted: &[Wanted], already: &mut Vec<PathBuf>) -> std::io::Result<usize> {
     let mut copied = 0usize;
     for one in wanted {
@@ -345,7 +345,7 @@ mod tests {
         scan(html, context).expect("扫得动")
     }
 
-    /// 一个「嵌套页」的角度：正文目录下的 `指南/`，前缀是 `../assets`
+    /// Perspective of a "nested page": `guide/` under the content directory, with prefix `../assets`
     fn context<'a>(page_dir: &'a Path, pages_dir: &'a Path, assets_dir: &'a Path) -> Context<'a> {
         Context {
             page_dir,
@@ -355,7 +355,7 @@ mod tests {
         }
     }
 
-    /// 同一页引的两张图落到两个地方：同目录的跟着目录走，上一层的落在 `assets/` 根下
+    /// Two images referenced on the same page land in two places: same-directory ones follow the directory, parent ones land at the `assets/` root
     #[test]
     fn a_local_image_moves_to_assets_and_its_address_follows() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -390,7 +390,7 @@ mod tests {
         );
     }
 
-    /// 站点自带文件已经占了这个位置：拒绝覆盖，而不是悄悄换掉
+    /// A built-in site file already occupies this location: refuse to overwrite instead of silently replacing it
     #[test]
     fn refuses_to_overwrite_a_site_asset() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -415,7 +415,7 @@ mod tests {
         );
     }
 
-    /// 同一个资源被引两次只记一次拷贝
+    /// An asset referenced twice is only recorded once for copying
     #[test]
     fn the_same_file_referenced_twice_is_copied_once() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -438,7 +438,7 @@ mod tests {
         assert_eq!(copied, 1, "同一个目标只拷一次");
     }
 
-    /// 协议、根绝对、锚点、跨页 —— 一律原样留着
+    /// Schemes, root-absolute, anchors, cross-page — all left as is
     #[test]
     fn what_is_not_a_local_file_is_left_alone() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -459,7 +459,7 @@ mod tests {
         assert!(scan.missing.is_empty(), "{:?}", scan.missing);
     }
 
-    /// 符号链接不拷：链接指向哪里是链接自己的事，资源扫描只收真实文件
+    /// Do not copy symlinks: where a link points is the link's own business; asset scanning only collects real files
     #[cfg(unix)]
     #[test]
     fn a_symlinked_asset_is_not_copied() {
@@ -482,7 +482,7 @@ mod tests {
         );
     }
 
-    /// 指了但文件不在那儿 —— 报告里要有一笔，作者才看得出是笔误
+    /// Referenced but missing — the report should include it so the author can spot a typo
     #[test]
     fn a_reference_to_nothing_is_reported() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -499,7 +499,7 @@ mod tests {
         assert!(scan.wanted.is_empty());
     }
 
-    /// 引用跑出 `pages/` 的不拷 —— 那是一条 `../../../etc/passwd`
+    /// References escaping `pages/` are not copied — that is a `../../../etc/passwd`
     #[test]
     fn a_reference_climbing_out_of_pages_is_refused() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -514,12 +514,12 @@ mod tests {
             &context(&pages, &pages, &assets),
         );
         assert!(scan.wanted.is_empty(), "跑出去了还拷：{:?}", scan.wanted);
-        // 原样留着，但**不报缺** —— 那不是笔误，是作者写错了地方
+        // Leave as is, but **do not report missing** — that is not a typo, the author just wrote the wrong place
         assert!(scan.missing.is_empty(), "{:?}", scan.missing);
         assert_eq!(scan.html, r#"<img src="../../口令.txt">"#);
     }
 
-    /// 指向另一个页面文件的不算资源 —— 页面之间该用 `[[…]]`
+    /// A reference to another page file is not an asset — use `[[…]]` between pages
     #[test]
     fn a_reference_to_another_page_is_not_an_asset() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -535,7 +535,7 @@ mod tests {
         assert!(scan.wanted.is_empty(), "{:?}", scan.wanted);
     }
 
-    /// 不是资源属性的（`class=`、`style=`、`<a href=>` 那类）一律不碰
+    /// Non-asset attributes (`class=`, `style=`, `<a href=>`, and the like) are never touched
     #[test]
     fn only_those_three_attributes_are_looked_at() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -553,7 +553,7 @@ mod tests {
         assert_eq!(scan.wanted.len(), 1);
     }
 
-    /// 正文、注释、`data-src` 里的 `src=` 都不是属性，不能改写
+    /// `src=` in text, comments, or `data-src` is not an attribute and must not be rewritten
     #[test]
     fn text_and_comments_that_look_like_attributes_are_left_alone() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -573,7 +573,7 @@ mod tests {
         assert!(scan.missing.is_empty(), "{:?}", scan.missing);
     }
 
-    /// 目录符号链接也要拦住：只检查最后一级会漏掉 `link/secret.png`
+    /// Directory symlinks must be blocked too: checking only the final component misses `link/secret.png`
     #[cfg(unix)]
     #[test]
     fn a_symlinked_directory_on_the_way_is_not_followed() {
@@ -597,7 +597,7 @@ mod tests {
         );
     }
 
-    /// 词法归一：`a/./b/../c` → `a/c`，而 `..` 不会跑出根
+    /// Lexical normalization: `a/./b/../c` → `a/c`, and `..` never escapes the root
     #[test]
     fn paths_are_normalized_without_touching_the_disk() {
         assert_eq!(normalize(Path::new("a/./b/../c")), PathBuf::from("a/c"));
@@ -608,7 +608,7 @@ mod tests {
         );
     }
 
-    /// 看着像路径但带协议的（`C:/x`、`.git` 这种）不被当成协议，也不被拷
+    /// Path-like values that carry a colon (`C:/x`, `.git`-style) are not treated as schemes, nor copied
     #[test]
     fn schemes_are_spotted() {
         for value in [
@@ -623,9 +623,9 @@ mod tests {
         }
     }
 
-    /// `<script>` / `<style>` **内容**里的 `src=` / `href=` 是脚本/样式的字面量，
-    /// 不是要改写的 HTML 属性 —— `::js` 里写 `document.write('<img src="图.png">')`
-    /// 是一段程序的字符串，改它等于改语义，拷出来的文件还指错地方
+    /// `src=` / `href=` inside `<script>` / `<style>` **content** are script/style literals,
+    /// not HTML attributes to rewrite — `document.write('<img src="image.png">')` in `::js`
+    /// is a string in a program; changing it changes semantics, and the copied file would still point to the wrong place
     #[test]
     fn script_and_style_content_is_left_alone() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -634,7 +634,7 @@ mod tests {
         std::fs::create_dir_all(&pages).expect("建得出");
         std::fs::write(pages.join("图.png"), "图片").expect("写得下");
 
-        // 脚本字符串里的 `src="图.png"` 一个都不动 —— 即使文件真的在 pages/ 里
+        // None of the `src="image.png"` occurrences inside script strings are touched — even if the file really exists under pages/
         let html = concat!(
             r#"<script>document.write('<img src="图.png">')</script>"#,
             r#"<img src="图.png">"#,
@@ -649,13 +649,13 @@ mod tests {
             "{}",
             scan.html
         );
-        // 只拷了脚本外面那一个 `img` 的引用
+        // Only the one `img` reference outside the script was copied
         assert_eq!(scan.wanted.len(), 1, "{:?}", scan.wanted);
-        // 脚本里那句不算缺资源
+        // The one inside the script is not counted as a missing asset
         assert!(scan.missing.is_empty(), "{:?}", scan.missing);
     }
 
-    /// `<style>` 里的 `url("图.png")` 同样不动 —— 那是样式内容的字面量
+    /// `url("image.png")` inside `<style>` is likewise untouched — it is a literal in style content
     #[test]
     fn style_content_urls_are_left_alone() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -671,7 +671,7 @@ mod tests {
         assert!(scan.missing.is_empty(), "{:?}", scan.missing);
     }
 
-    /// `<template data-orionml-asset=…>` 是延迟资源的占位，整段都要原样留下
+    /// `<template data-orionml-asset=…>` is a placeholder for deferred assets; the whole block must be preserved as is
     #[test]
     fn a_deferred_asset_placeholder_is_preserved() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -696,7 +696,7 @@ mod tests {
         );
     }
 
-    /// 没引号的属性值也能解析出来；改写后统一成带引号的形式
+    /// Unquoted attribute values can also be parsed; after rewriting they are normalized to quoted form
     #[test]
     fn an_unquoted_attribute_is_rewritten() {
         let dir = tempfile::tempdir().expect("造得出临时目录");

@@ -1,20 +1,24 @@
-//! `oriondocs serve` —— 本地预览，改一个字浏览器就自己刷新。
+//! `oriondocs serve` — local preview; change one character and the browser refreshes itself.
 //!
-//! 三件事：
+//! Three things:
 //!
-//! 1. **出一遍**到临时目录（不是你的 `build/` —— 预览到一半的东西不该被当成产物），
-//!    每一页里塞一段连着长连接的脚本（[`crate::server::http::LIVE_RELOAD`]）；
-//! 2. **盯着** `pages/`、`templates/`、`oriondocs.toml`，外加配置里指的那几个文件
-//!    （`extra_css` / `extra_js` / `favicon` —— 它们每次出站点都要读）；
-//! 3. **一有改动就重出**，重出好了把那把计数加一，浏览器那边自己刷新。
+//! 1. **Build once** into a temporary directory (not your `build/` — work-in-progress preview output
+//!    should not be treated as a build artifact), and inject a long-lived connection script
+//!    ([`crate::server::http::LIVE_RELOAD`]) into every page;
+//! 2. **Watch** `pages/`, `templates/`, `oriondocs.toml`, plus the files named in config
+//!    (`extra_css` / `extra_js` / `favicon` — they are read on every site build);
+//! 3. **Rebuild on every change**; when the rebuild succeeds, bump the counter, and the browser
+//!    refreshes itself.
 //!
-//! ## 为什么盯着是「轮询」而不是 inotify
+//! ## Why watching uses polling instead of inotify
 //!
-//! inotify 要多一棵依赖树（`notify` → inotify/mio/crossbeam…），而一个文档站点的
-//! 文件树小到可以每半秒扫一遍。少一棵依赖树，换来的是**到处都能跑**（macOS、
-//! Windows、容器里的 bind mount、网盘同步目录 —— 那些地方 inotify 经常不灵）。
+//! inotify would add another dependency tree (`notify` → inotify/mio/crossbeam…), while a docs
+//! site's file tree is small enough to scan every half second. Dropping a dependency tree buys
+//! **portability everywhere** (macOS, Windows, bind mounts in containers, cloud-sync folders —
+//! inotify often misbehaves in those places).
 //!
-//! 代价是改动到刷新之间最多差半秒。对「改一个字看一眼」来说，那看不出来。
+//! The cost is up to half a second between a change and a refresh. For "change a character and
+//! take a look", that is imperceptible.
 
 mod rebuild;
 mod temp;
@@ -36,18 +40,19 @@ use rebuild::{rebuild, turn_dir};
 use temp::cache_dir;
 use watch::{Watch, watched};
 
-/// 多久看一次有没有变
+/// How often to check for changes
 const POLL: Duration = Duration::from_millis(500);
 
-/// 编辑器存一次文件常常是「先清空再写」，两次写之间只隔几毫秒。
-/// 看到改动后再扫几眼，**连着这么久没再变**才出 —— 否则页面会闪一次半成品
+/// Editors often save a file by truncating then writing, with only a few milliseconds between
+/// the two writes. After spotting a change, scan a few more times and only rebuild once it has
+/// stayed unchanged for this long — otherwise the page flashes a half-written result
 const SETTLE: Duration = Duration::from_millis(120);
 
-/// 指定端口被占用时最多向后探测多少个端口。
+/// Maximum number of ports to probe upward when the requested port is in use.
 const MAX_PORT_PROBES: u16 = 100;
 
-/// 绑定监听端口。端口被占用时向上探测一个空闲端口，返回实际所用的端口
-/// （端口没变或指定 0 时为 `None`）。
+/// Bind the listening port. If the port is in use, probe upward for a free port and return the
+/// port actually used (`None` when the port is unchanged or 0 was requested).
 fn bind_listener(host: &str, port: u16) -> Result<(TcpListener, Option<u16>), String> {
     if port == 0 {
         let listener =
@@ -79,7 +84,8 @@ fn bind_listener(host: &str, port: u16) -> Result<(TcpListener, Option<u16>), St
 pub fn run(options: &Serve) -> Result<(), String> {
     let project = Project::open()?;
 
-    // 先绑端口：端口被占要在**起服务之前**就说，而不是站起来了才说
+    // Bind the port first: a busy port must be reported **before starting the server**, not after
+    // it is already up
     let (listener, probed) = bind_listener(&options.host, options.port)?;
     let address = http::address_of(&listener);
     if let Some(port) = probed {
@@ -96,9 +102,9 @@ pub fn run(options: &Serve) -> Result<(), String> {
         );
     }
 
-    // 缓存目录：每一遍出在**自己的子目录**里（`turn-N`），出齐了才把指针挪过去。
-    // 于是「清空产物目录」删的永远是没人读的那个 —— 改到一半刷新也不会撞见半截的
-    // 页面或凭空消失的 CSS
+    // Cache directory: each build goes into **its own subdirectory** (`turn-N`), and the pointer
+    // moves only once it is complete. So "wipe the output directory" always deletes the one nobody
+    // is reading — refreshing mid-edit never hits a half-written page or vanished CSS
     let cache = cache_dir()?;
     let root = http::Root::new(cache.join(turn_dir(0)));
     let generation = http::generation();
@@ -110,7 +116,7 @@ pub fn run(options: &Serve) -> Result<(), String> {
     info!("出到 {}", shown(&cache));
     debug!(turn = 0, cache = %cache.display(), "预览开始");
 
-    // 盯着的：正文、模板、配置，以及配置里指的那几个文件
+    // Watched: pages, templates, config, plus the files named in config
     let mut watch = Watch::new(watched(&project));
     let options = Build {
         clean: false,
@@ -118,19 +124,21 @@ pub fn run(options: &Serve) -> Result<(), String> {
         builtin: options.builtin,
         external_script: String::from("cdn"),
         jobs: 0,
-        // 预览出到系统临时目录，不在项目里 —— 这个开关只在这里为真
+        // Preview builds go into the system temp directory, outside the project — this flag is
+        // true only here
         allow_outside: true,
     };
 
-    // 先出一遍，让人马上能打开看
+    // Build once up front so the page can be opened right away
     let mut turn = 0usize;
     rebuild(&project, &options, &cache, &root, &generation, turn);
 
     loop {
-        // 等一个改动；等到了先让它稳下来，再收走
+        // Wait for a change; once one arrives, let it settle, then collect it
         watch.wait(POLL);
         if !watch.settle(SETTLE) {
-            // 一直有人在写：不赖在这儿等，先出一趟，下一轮眼睛还盯着
+            // Something keeps writing: don't stay stuck here; build once and keep watching next
+            // round
             debug!("等满 {} 毫秒还没稳下来，先出一趟", SETTLE.as_millis());
         }
         let Some(changed) = watch.diff() else {

@@ -1,17 +1,20 @@
-//! 输入上限。
+//! Input limits.
 //!
-//! 一篇文档、一页正文都是整份读进内存再解析的；没有上限时，一个误放的
-//! 大文件（日志、数据库导出）会让进程直接把内存吃光。这个数不是语法限制，
-//! 只是一个「显然不像一页文档」的闸门：真需要更大的页，改这一处即可。
+//! A document or page body is read entirely into memory before parsing; without
+//! a limit, an accidentally included large file (a log, a database dump) would
+//! let the process consume all available memory. This number is not a syntax
+//! limit, just a gate for "this obviously is not a page": if a larger page is
+//! genuinely needed, change it here.
 //!
-//! 输出不设上限 —— 产物大小由正文决定，限制它只会把问题推到更难解释的地方。
+//! Output is not limited — artifact size is determined by the content, and
+//! limiting it would only push the problem somewhere harder to explain.
 
 use std::path::Path;
 
-/// 单份输入的字节上限（32 MiB）。
+/// Byte limit for a single input (32 MiB).
 pub const MAX_SOURCE_BYTES: u64 = 32 * 1024 * 1024;
 
-/// 读一个文本文件，超过上限就拒绝。
+/// Read a text file, rejecting it if it exceeds the limit.
 pub fn read_text(path: &Path) -> Result<String, String> {
     let meta =
         std::fs::metadata(path).map_err(|error| format!("读不了 {}：{error}", path.display()))?;
@@ -39,7 +42,8 @@ pub fn read_text(path: &Path) -> Result<String, String> {
 mod tests {
     use super::*;
 
-    /// 边界内正常读；超过上限拒绝，且报错里带着路径
+    /// Reads normally within the limit; rejects anything above it, with the path
+    /// included in the error
     #[test]
     fn a_file_over_the_limit_is_refused() {
         let dir = tempfile::tempdir().expect("造得出临时目录");

@@ -19,7 +19,7 @@ fn page<'a>(body: &'a str, assets: Assets) -> Page<'a> {
     }
 }
 
-/// 站点页面：带顶栏那一套
+/// Site page: the variant with the top bar
 fn site_page<'a>(body: &'a str) -> Page<'a> {
     Page {
         chrome: Chrome {
@@ -31,8 +31,8 @@ fn site_page<'a>(body: &'a str) -> Page<'a> {
     }
 }
 
-/// `--full` 出来的是**整页**：`<!DOCTYPE` 打头，样式、脚本、正文都跟着 ——
-/// 缺哪一样页面也出得来，只是光着、点不动、或者空的
+/// What `--full` produces is a **whole page**: it starts with `<!DOCTYPE` and includes the styles, scripts, and body —
+/// if any of these is missing the page still renders, but it is bare, unclickable, or empty
 #[test]
 fn a_full_document_carries_the_stylesheet_the_script_and_the_body() {
     let html = document(&page("<p>正文</p>", Assets::Inline));
@@ -47,9 +47,9 @@ fn a_full_document_carries_the_stylesheet_the_script_and_the_body() {
     assert!(html.contains("<p>正文</p>"), "{html}");
 }
 
-/// 「能看」与「能用」是两件事 —— 少了脚本，选项卡点不动，页面仍然「看着对」。
-/// 这条钉的是**脚本在**，钉不住它「有效」；后者靠 `::tabs` 的按钮带
-/// `data-orionml-block` 之类的约定 —— 而那也只是形状上的线索。
+/// "Readable" and "usable" are two different things — without the script, tabs cannot be clicked, yet the page still "looks right".
+/// This test pins **that the script is present**, not that it "works"; the latter depends on conventions such as
+/// the `::tabs` buttons carrying `data-orionml-block` — and even that is only a structural clue.
 #[test]
 fn the_script_is_there_so_the_page_is_usable() {
     let html = document(&page("<div class=\"orionml-tabs\"></div>", Assets::Inline));
@@ -57,7 +57,7 @@ fn the_script_is_there_so_the_page_is_usable() {
     assert!(html.contains("tabs__tab--on"), "{html}");
 }
 
-/// 导航框的开关也要接上 —— 与选项卡同一个分工
+/// The navbox toggle must also be wired up — the same division of labor as with tabs
 #[test]
 fn the_script_binds_the_navbox_toggle_too() {
     let js = default_js();
@@ -66,7 +66,7 @@ fn the_script_binds_the_navbox_toggle_too() {
     assert!(js.contains("initNavbox"), "{js}");
 }
 
-/// 主题开关的选择要跨刷新记住：脚本里得有 localStorage 的读写与按钮绑定。
+/// The theme toggle choice must be remembered across reloads: the script must read/write localStorage and bind the button.
 #[test]
 fn the_script_persists_the_theme_choice() {
     let js = default_js();
@@ -82,7 +82,7 @@ fn the_script_persists_the_theme_choice() {
     }
 }
 
-/// 公开的变体运行时：页面脚本可以读环境、跑/标记资源、监听切换
+/// Public variant runtime: page scripts can read the environment, run/mark assets, and listen for changes
 #[test]
 fn the_script_exposes_the_variant_runtime() {
     let js = default_js();
@@ -101,8 +101,8 @@ fn the_script_exposes_the_variant_runtime() {
     }
 }
 
-/// **按钮上的字要跟着状态换。** 少了这一步，按钮会一直停在「显示」上，
-/// 而内容已经展开了 —— 页面看着正常，而那个字在说谎。
+/// **The button label must change with the state.** Without this step, the button stays on "Show"
+/// while the content is already expanded — the page looks normal, but the label is lying.
 #[test]
 fn the_navbox_state_is_swapped_by_the_script() {
     let js = default_js();
@@ -114,16 +114,16 @@ fn the_navbox_state_is_swapped_by_the_script() {
     assert!(init.contains("collapsed"), "{init}");
 }
 
-/// `<html …>` 那一整行。主题属性只可能落在这一行上 —— 正文里别的 `data-orionml-theme`
-/// 都是内联进来的样式表自己的选择器（都在 `orionml.css` 里），与属性落没落无关
+/// The entire `<html …>` line. The theme attribute can only appear on this line — any other `data-orionml-theme`
+/// in the body belongs to selectors in the inlined stylesheet itself (all in `orionml.css`), and is unrelated to whether the attribute is present
 fn html_tag(html: &str) -> &str {
     html.lines()
         .find(|line| line.starts_with("<html"))
         .expect("<html> 这一行")
 }
 
-/// 主题要落在 `<html>` 上 —— 配色那两节靠 `:root[data-orionml-theme]` 挑，
-/// 落到别处（或干脆不落），主题就成了一个没人听的值
+/// The theme must land on `<html>` — the two color sections select via `:root[data-orionml-theme]`,
+/// and if it lands elsewhere (or not at all), the theme becomes a value nobody listens to
 #[test]
 fn a_theme_lands_on_the_html_element() {
     let html = document(&Page {
@@ -136,7 +136,7 @@ fn a_theme_lands_on_the_html_element() {
     );
 }
 
-/// 不提供语言就不写 `<html lang>` —— 与配置里「不填写就不提供」一致
+/// When no language is provided, do not write `<html lang>` — consistent with the config's "omit if not specified"
 #[test]
 fn a_missing_lang_leaves_the_html_element_without_lang() {
     let html = document(&Page {
@@ -145,7 +145,7 @@ fn a_missing_lang_leaves_the_html_element_without_lang() {
     });
     assert_eq!(html_tag(&html), "<html>");
 
-    // 空串也当没写
+    // An empty string is treated as absent too
     let blank = document(&Page {
         lang: Some("   "),
         ..page("x", Assets::Inline)
@@ -153,7 +153,7 @@ fn a_missing_lang_leaves_the_html_element_without_lang() {
     assert_eq!(html_tag(&blank), "<html>");
 }
 
-/// 标题常常是文件名，里面带 `&` 与引号很常见 —— 不转义就进不了属性
+/// Titles are often filenames, where `&` and quotes are common — without escaping they cannot go into an attribute
 #[test]
 fn the_title_is_escaped_into_the_attribute() {
     let html = document(&Page {
@@ -167,8 +167,8 @@ fn the_title_is_escaped_into_the_attribute() {
     assert!(!html.contains("b&c<d"), "{html}");
 }
 
-/// 不在白名单里的字符串**进不了属性** —— 引号挂 `onload` 那种写法现在连机会都没有：
-/// 要么是 `light` / `dark`，要么整条属性不出现
+/// Strings outside the whitelist **never reach the attribute** — a clever quote plus `onload` now has no chance:
+/// it is either `light` / `dark`, or the whole attribute does not appear
 #[test]
 fn a_value_outside_the_theme_whitelist_never_reaches_the_html_element() {
     let html = document(&Page {
@@ -179,9 +179,9 @@ fn a_value_outside_the_theme_whitelist_never_reaches_the_html_element() {
     assert!(!html.contains("onload"), "{html}");
 }
 
-/// `theme = "system"` 与**不写**一样：`<html>` 上不落属性，深浅色因此由
-/// `prefers-color-scheme` 当场定（`orionml.css` 里那条 `@media`）；
-/// 而钉死的那两个照旧落属性
+/// `theme = "system"` is the same as **not specifying it**: no attribute lands on `<html>`, so light/dark is determined
+/// on the fly by `prefers-color-scheme` (the `@media` rule in `orionml.css`);
+/// the two pinned themes still get the attribute as before
 #[test]
 fn system_theme_leaves_the_html_element_without_an_attribute() {
     for theme in [None, Some("system")] {
@@ -203,8 +203,8 @@ fn system_theme_leaves_the_html_element_without_an_attribute() {
     );
 }
 
-/// 只有把主题交给 `system` 的站点才生成开关；钉死 light/dark 的站点没有可切的东西。
-/// 按钮本身不改变 `<html>` 上的属性 —— 那是 `orionml.js` 在点击/恢复存储时做的。
+/// Only sites that leave the theme to `system` get a toggle; sites pinned to light/dark have nothing to switch.
+/// The button itself does not change the attribute on `<html>` — that is done by `orionml.js` on click/storage restore.
 #[test]
 fn only_the_system_theme_gets_a_toggle() {
     let system = document(&Page {
@@ -233,7 +233,7 @@ fn only_the_system_theme_gets_a_toggle() {
         );
     }
 
-    // 单文件 `--full` 不带 `site.css`，按钮的样式不在那儿；站点外壳才生成开关。
+    // Single-file `--full` does not include `site.css`, so the button styling is not there; only the site shell generates the toggle.
     let inline = document(&Page {
         theme: Some("system"),
         ..page("x", Assets::Inline)
@@ -244,7 +244,7 @@ fn only_the_system_theme_gets_a_toggle() {
     );
 }
 
-/// 页面外壳里要有无 JS 降级：tabs 与折叠的 navbox 由 `<noscript>` 展开
+/// The page shell needs a no-JS fallback: tabs and collapsed navbox are expanded by `<noscript>`
 #[test]
 fn the_shell_has_a_no_js_fallback() {
     let html = document(&site_page("x"));
@@ -256,7 +256,7 @@ fn the_shell_has_a_no_js_fallback() {
     );
 }
 
-/// 外链那一路：页面里只有一个 `<link>` 一个 `<script src>`，资源由 `copy_assets` 拷出去
+/// The linked-assets path: the page has just one `<link>` and one `<script src>`, and assets are copied out by `copy_assets`
 #[test]
 fn linked_assets_point_at_the_copied_files() {
     let html = document(&page("x", Assets::Linked(ASSET_DIR.to_string())));
@@ -268,18 +268,18 @@ fn linked_assets_point_at_the_copied_files() {
         html.contains(r#"<script src="assets/orionml.js" data-orionml-version="0.1.0" data-orionml-mode="linked" data-orionml-runtime="orionml"></script>"#),
         "{html}"
     );
-    // 内联的那些一份都不该在（`<noscript>` 里还有一小块降级 CSS，不算正文样式）
+    // None of the inlined copies should be present (`<noscript>` still has a small fallback CSS chunk, which is not body styling)
     assert!(!html.contains("--orionml-bg"), "{html}");
     assert!(html.contains("x"), "{html}");
 }
 
-/// 资源真的被拷出去了，而且模板**不**跟着走 —— 它是模板，不是资源
+/// The assets really are copied out, while the template **does not** go along — it is a template, not an asset
 #[test]
 fn the_assets_are_copied_out_but_the_template_stays() {
     let dir = tempfile::tempdir().expect("造得出临时目录");
     let copied = copy_assets(dir.path()).expect("拷得动");
 
-    // 正文样式、站点外壳、脚本 —— 就这三个
+    // Body stylesheet, site shell, script — just these three
     assert_eq!(copied, 3, "一份正文 css、一份站点 css、一个 js");
     assert!(dir.path().join("assets/orionml.css").is_file());
     assert!(dir.path().join("assets/site.css").is_file());
@@ -292,15 +292,15 @@ fn the_assets_are_copied_out_but_the_template_stays() {
         !dir.path().join("assets/template.html").exists(),
         "模板不该进产物"
     );
-    // 拷出来的字节与嵌进来的一样
+    // The copied bytes are the same as the embedded ones
     assert_eq!(
         std::fs::read_to_string(dir.path().join("assets/orionml.js")).expect("读得动"),
         default_js()
     );
 }
 
-/// 站点那份外壳**只在 build 里引**。`render --full` 是自足的单文件页面，
-/// 里面没有顶栏、也没有那一列
+/// The site shell is **only referenced in a build**. `render --full` is a self-contained single-file page,
+/// with no top bar and no sidebar column
 #[test]
 fn the_site_shell_only_shows_up_in_a_built_site() {
     let built = document(&site_page("x"));
@@ -311,7 +311,7 @@ fn the_site_shell_only_shows_up_in_a_built_site() {
     }
 
     let standalone = document(&page("x", Assets::Inline));
-    // 单文件页面里没有 `site.css` 那条外链 —— 正文样式是内联进 `<style>` 的
+    // A single-file page has no external `site.css` link — body styles are inlined into `<style>`
     assert!(
         !standalone.contains(r#"href="assets/site.css""#),
         "{standalone}"
@@ -320,13 +320,13 @@ fn the_site_shell_only_shows_up_in_a_built_site() {
         standalone.contains("max-width: 1080px"),
         "单文件页面该由 page.css 限宽"
     );
-    // 判据是**类选择器**（那个点得带着）：调色板里有两条 `--orionml-bar-*` 变量
-    // 跟着 `orionml.css` 进了每一页，可单文件页面里没有顶栏这回事
+    // The criterion is a **class selector** (include the dot): the palette contains two `--orionml-bar-*` variables
+    // that ship with `orionml.css` on every page, but a single-file page has no top bar at all
     assert!(!standalone.contains(".orionml-bar"), "单文件页面不该带顶栏");
 }
 
-/// 站点页面把侧边目录摆在正文之前；单文件页面即使调用方递了目录也不该出现 ——
-/// 「有没有站点」由资源怎么进页面决定，不靠调用方记得传空串
+/// A site page places the sidebar table of contents before the article; a single-file page must not show it even if the caller passes a TOC —
+/// "whether there is a site" is determined by how assets enter the page, not by the caller remembering to pass an empty string
 #[test]
 fn a_site_page_puts_the_sidebar_before_the_article_and_full_ignores_it() {
     let toc = r#"<aside class="orionml-toc orionml-toc--wide">目录</aside>"#;
@@ -351,16 +351,16 @@ fn a_site_page_puts_the_sidebar_before_the_article_and_full_ignores_it() {
     );
 }
 
-/// 没有可链接的标题时，外壳里不该留下一个空目录盒子
+/// When there are no linkable headings, the shell should not leave an empty TOC box
 #[test]
 fn a_site_page_without_a_sidebar_renders_no_toc_container() {
     let html = document(&site_page("x"));
-    // 只认标记，不认样式里的类名：`orionml.css` 总会带着 `.orionml-toc` 那几条规则
+    // Match only markup, not class names in styles: `orionml.css` always carries the `.orionml-toc` rules
     assert!(!html.contains(r#"class="orionml-toc"#), "{html}");
 }
 
-/// 卡片自己有左右内边距；`width: 100%` 必须把内边距算进盒子，
-/// 否则卡片右缘会顶出正文列，整页出现横向滚动条。
+/// The card has its own horizontal padding; `width: 100%` must include the padding in the box,
+/// otherwise the card's right edge pushes past the article column and the whole page gets a horizontal scrollbar.
 #[test]
 fn the_content_card_counts_its_own_padding() {
     let css = asset(SITE_CSS);
@@ -375,7 +375,7 @@ fn the_content_card_counts_its_own_padding() {
     );
 }
 
-/// 版面那一半：宽屏时目录与正文并排，窄屏时改成一列
+/// The layout half: on wide screens the TOC sits beside the article; on narrow screens it becomes one column
 #[test]
 fn the_site_shell_lays_the_sidebar_beside_the_article() {
     let css = asset(SITE_CSS);
@@ -388,7 +388,7 @@ fn the_site_shell_lays_the_sidebar_beside_the_article() {
     assert!(css.contains("margin-right: 1.75rem;"), "{css}");
 }
 
-/// 顶栏上是站点名、那句话说明与（给了的）仓库链接；站点名空就没有顶栏
+/// The top bar carries the site name, the tagline description, and (if provided) the repository link; with an empty site name there is no top bar
 #[test]
 fn the_top_bar_carries_the_configured_phrases() {
     let html = document(&site_page("x"));
@@ -400,7 +400,7 @@ fn the_top_bar_carries_the_configured_phrases() {
         html.contains("<span class=\"orionml-bar__desc\">一句话说明</span>"),
         "{html}"
     );
-    // 顶栏在正文之上
+    // The top bar is above the article
     assert!(
         html.find("orionml-bar").expect("有顶栏")
             < html
@@ -408,7 +408,7 @@ fn the_top_bar_carries_the_configured_phrases() {
                 .expect("有正文")
     );
 
-    // 没有站点名就没有顶栏 —— 那句话与仓库链接都跟着一起没了
+    // Without a site name there is no top bar — the tagline and repository link disappear with it
     let nameless = document(&Page {
         chrome: Chrome {
             name: "   ".to_string(),
@@ -422,8 +422,8 @@ fn the_top_bar_carries_the_configured_phrases() {
     assert!(!nameless.contains("orionml-bar"), "{nameless}");
 }
 
-/// 顶栏里站点名**旁边**那个图标：配了就有一个 `<img>`，与站点名合成一组
-/// （`.orionml-bar__brand`）；不配就没有那个 `<img>`，其余一字不变
+/// The icon **next to** the site name in the top bar: if configured there is an `<img>`, grouped with the site name
+/// (`.orionml-bar__brand`); if not configured there is no `<img>`, and everything else is unchanged
 #[test]
 fn a_logo_sits_next_to_the_site_name() {
     let with_logo = document(&Page {
@@ -433,7 +433,7 @@ fn a_logo_sits_next_to_the_site_name() {
         },
         ..site_page("x")
     });
-    // 图在前、名在后，且合成一组 —— 分成两个 flex 项的话图得单独调 align-self
+    // Image first, name second, grouped together — if they were two separate flex items, the image would need its own align-self
     assert!(
         with_logo.contains(concat!(
             r#"<span class="orionml-bar__brand">"#,
@@ -443,7 +443,7 @@ fn a_logo_sits_next_to_the_site_name() {
         "{with_logo}"
     );
 
-    // 不配就没有那个 `<img>`，而站点名照旧在
+    // Without a logo, there is no `<img>`, while the site name remains
     let without = document(&site_page("x"));
     assert!(!without.contains("orionml-bar__logo"), "{without}");
     assert!(
@@ -452,8 +452,8 @@ fn a_logo_sits_next_to_the_site_name() {
     );
 }
 
-/// 图标的地址要转义 —— 与 favicon 同一条规矩：配置是人写的，一个引号就能把
-/// 属性截断（`onload=` 那种）
+/// The icon URL must be escaped — same rule as favicon: config is human-written, and a single quote can truncate
+/// the attribute (the `onload=` kind)
 #[test]
 fn the_logo_href_is_escaped() {
     let html = document(&Page {
@@ -467,8 +467,8 @@ fn the_logo_href_is_escaped() {
     assert!(html.contains("&quot;"), "{html}");
 }
 
-/// 导航栏：每一项都是**同一个链接按钮**，当前页那一个只多 `aria-current`
-/// （语义，不给颜色）；没有导航就不渲染那一行
+/// Nav bar: every item is the **same link button**; only the current page adds `aria-current`
+/// (semantics, not color); with no navigation, that row is not rendered
 #[test]
 fn the_nav_bar_gives_every_item_the_same_class_and_only_marks_the_current_one() {
     let html = document(&Page {
@@ -500,14 +500,14 @@ fn the_nav_bar_gives_every_item_the_same_class_and_only_marks_the_current_one() 
         html.contains("<a class=\"orionml-nav__link\" href=\"指南/\">指南</a>"),
         "{html}"
     );
-    // 当前页**不能**比别人多出一个 class —— 「另给一套样式」正是这条要钉住的事
+    // The current page **must not** get an extra class over the others — "giving it separate styling" is exactly what this pins down
     assert!(!html.contains("--active"), "{html}");
-    // 样式侧同理：HTML 里没有那个 class，CSS 里再留着就是一条死规则
+    // Same on the style side: if HTML has no such class, keeping it in CSS is a dead rule
     assert!(
         !asset(SITE_CSS).contains("orionml-nav__link--active"),
         "site.css 里还留着 --active 那条选择器"
     );
-    // 导航在顶栏里，正文之上
+    // Navigation is in the top bar, above the article
     assert!(
         html.find("orionml-nav").expect("有导航")
             < html
@@ -515,12 +515,12 @@ fn the_nav_bar_gives_every_item_the_same_class_and_only_marks_the_current_one() 
                 .expect("有正文"),
         "{html}"
     );
-    // 没有导航就不渲染那一行
+    // With no navigation, that row is not rendered
     let plain = document(&site_page("x"));
     assert!(!plain.contains("orionml-nav__link"), "{plain}");
 }
 
-/// 有子项的导航渲染成 `<details>` 下拉；父项不落链接，多级菜单递归套 `<ul>`
+/// Navigation items with children render as `<details>` dropdowns; parent items are not links, and nested menus recursively wrap `<ul>`
 #[test]
 fn the_nav_bar_renders_dropdowns_and_nested_menus() {
     let html = document(&Page {
@@ -572,11 +572,11 @@ fn the_nav_bar_renders_dropdowns_and_nested_menus() {
         ),
         "{html}"
     );
-    // 父项没有自己的链接；当前页落在子项「总览」上
+    // The parent item has no link of its own; the current page is the child "Overview"
     assert!(!html.contains("href=\"\">指南"), "{html}");
     assert!(html.contains("aria-current=\"page\">总览"), "{html}");
     assert!(html.contains("<ul class=\"orionml-nav__menu\">"), "{html}");
-    // 两级菜单：两个 details，第二个在第一个的 menu 里
+    // Two menu levels: two details elements, the second inside the first one's menu
     assert_eq!(
         html.matches("<details class=\"orionml-nav__details\">")
             .count(),
@@ -590,7 +590,7 @@ fn the_nav_bar_renders_dropdowns_and_nested_menus() {
     assert!(html.contains("href=\"进阶/插件/\""), "{html}");
 }
 
-/// 导航链接里的文字与地址都要转义 —— 配置是人写的，带引号/尖括号不该跑出来
+/// Text and URLs in nav links must be escaped — config is human-written, and quotes/angle brackets should not leak out
 #[test]
 fn the_nav_bar_escapes_labels_and_hrefs() {
     let html = document(&Page {
@@ -611,8 +611,8 @@ fn the_nav_bar_escapes_labels_and_hrefs() {
     assert!(html.contains("x&quot;y&gt;z/"), "{html}");
 }
 
-/// 底栏上是 `copyright` 那一句话，右端是写死并链接到仓库的「由 oriondocs 生成」；
-/// **没写 copyright 就没有底栏**（与 mkdocs 一个规矩）
+/// The bottom bar carries the `copyright` line, and on the right a hardcoded "Generated by oriondocs" link to the repo;
+/// **without `copyright` there is no bottom bar** (the same rule as mkdocs)
 #[test]
 fn the_bottom_bar_carries_the_copyright() {
     let html = document(&site_page("x"));
@@ -638,14 +638,14 @@ fn the_bottom_bar_carries_the_copyright() {
         ),
         "{with}"
     );
-    // 底栏在正文之下
+    // The bottom bar is below the article
     assert!(
         with.find("orionml-content").expect("有正文") < with.find("orionml-foot").expect("有底栏"),
         "{with}"
     );
 }
 
-/// 仓库链接只认 http/https —— 配置里写个 `javascript:` 就点一下执行一段
+/// Repository links accept only http/https — a `javascript:` URL in config would execute on click
 #[test]
 fn the_repo_link_takes_only_web_urls() {
     for (url, wanted) in [
@@ -670,7 +670,7 @@ fn the_repo_link_takes_only_web_urls() {
     }
 }
 
-/// favicon 没有就是没有那个 `<link>`；给了就转义后写进 `href`
+/// Without a favicon there is no `<link>`; if provided, it is escaped and written into `href`
 #[test]
 fn the_favicon_tag_appears_only_when_there_is_one() {
     assert!(
@@ -686,7 +686,7 @@ fn the_favicon_tag_appears_only_when_there_is_one() {
         html.contains(r#"<link rel="icon" href="assets/图标.svg">"#),
         "{html}"
     );
-    // 里面的引号不能跑出来
+    // Quotes inside must not break out
     let hostile = document(&Page {
         favicon: Some("a\"onload=\"alert(1)"),
         ..site_page("x")
@@ -694,7 +694,7 @@ fn the_favicon_tag_appears_only_when_there_is_one() {
     assert!(!hostile.contains("onload=\"alert"), "{hostile}");
 }
 
-/// `<meta name="description">` 与 `<link rel="canonical">` 各按各的来
+/// `<meta name="description">` and `<link rel="canonical">` are handled independently
 #[test]
 fn the_description_and_the_canonical_are_written_out() {
     let html = document(&Page {
@@ -714,16 +714,16 @@ fn the_description_and_the_canonical_are_written_out() {
     );
 }
 
-/// **哪样没配就没有哪样** —— 空字符串的 `content=""` 与指向 `/` 的 canonical
-/// 都是有害的：前者让搜索引擎拿一句空话当摘要，后者告诉它「全站只有一页」
+/// **No config means no tag** — an empty `content=""` and a canonical pointing to `/`
+/// are both harmful: the former makes search engines use an empty phrase as a summary, the latter tells them "the whole site is one page"
 #[test]
 fn neither_tag_appears_without_the_thing_it_describes() {
-    // 两样都没配
+    // Neither is configured
     let html = document(&page("x", Assets::Inline));
     assert!(!html.contains("name=\"description"), "没配就不该有：{html}");
     assert!(!html.contains("rel=\"canonical"), "没配就不该有：{html}");
 
-    // 配了站点名但没配说明 —— 顶栏在，`<meta>` 不该在
+    // Site name configured but no description — the top bar is there, the `<meta>` should not be
     let html = document(&Page {
         chrome: Chrome {
             name: "某站点".into(),
@@ -734,7 +734,7 @@ fn neither_tag_appears_without_the_thing_it_describes() {
     assert!(html.contains("某站点"), "{html}");
     assert!(!html.contains("name=\"description"), "{html}");
 
-    // 空串也当没配 —— 与顶栏那几个字段一个规矩
+    // Empty strings are treated as not configured too — same rule as the top bar fields
     let html = document(&Page {
         canonical: Canonical {
             root: Some(String::new()),
@@ -745,7 +745,7 @@ fn neither_tag_appears_without_the_thing_it_describes() {
     assert!(!html.contains("rel=\"canonical"), "{html}");
 }
 
-/// 首页的 canonical 就是站点根本身（末尾那个 `/` 不该有两个）
+/// A page's canonical is the site root plus the page (there should not be two trailing `/`)
 #[test]
 fn a_canonical_is_the_site_root_plus_the_page() {
     let cases = [
@@ -754,7 +754,7 @@ fn a_canonical_is_the_site_root_plus_the_page() {
             "",
             "https://x.github.io/repo/",
         ),
-        // 没写末尾那个 `/` 也认 —— 而拼接时不会漏也不会多
+        // A missing trailing `/` is accepted too — and concatenation neither drops nor duplicates it
         (
             Some("https://x.github.io/repo"),
             "指南/",
@@ -780,7 +780,7 @@ fn a_canonical_is_the_site_root_plus_the_page() {
     }
 }
 
-/// 那几句话是**纯文本**：转义之后原样进页面，不会变成标签或链接
+/// Those phrases are **plain text**: escaped and inserted verbatim into the page, never turned into tags or links
 #[test]
 fn the_bar_phrases_are_escaped_not_rendered() {
     let html = document(&Page {
@@ -794,8 +794,8 @@ fn the_bar_phrases_are_escaped_not_rendered() {
     assert!(html.contains("&lt;script&gt;"), "{html}");
 }
 
-/// 默认样式要**真的是那一份**：空了也编译得过、页面也出得来，
-/// 只是光着身子，没有人会吭声
+/// The default stylesheet must **really be that one**: if empty it still compiles and the page still renders,
+/// just naked, and nobody complains
 #[test]
 fn the_stylesheet_is_embedded_and_not_empty() {
     let css = default_css();
@@ -803,8 +803,8 @@ fn the_stylesheet_is_embedded_and_not_empty() {
     assert!(css.contains("body {"), "基础正文排版得有样式");
 }
 
-/// 一份文件内部的次序错了会静悄悄地看起来对：
-/// 变量那层必须在前（后面都在 `var(--orionml-…)`），打印那层必须在最后（它是覆盖）。
+/// If the order inside a stylesheet is wrong, it quietly looks fine:
+/// the variables layer must come first (everything later uses `var(--orionml-…)`), and the print layer must come last (it overrides).
 #[test]
 fn the_stylesheet_keeps_a_meaningful_internal_order() {
     let css = default_css();
@@ -817,8 +817,8 @@ fn the_stylesheet_keeps_a_meaningful_internal_order() {
     assert!(math < print, "打印规则是覆盖，要压过前面的");
 }
 
-/// 基础样式表得覆盖不随模板走的那些块 —— 少一节是静默的：
-/// 页面少几样样式，而编译不报错。
+/// The base stylesheet must cover blocks that do not come from the template — missing a section is silent:
+/// the page loses some styling while compilation reports no error.
 #[test]
 fn the_base_stylesheet_covers_non_template_blocks() {
     let css = default_css();
@@ -833,8 +833,8 @@ fn the_base_stylesheet_covers_non_template_blocks() {
     }
 }
 
-/// 裸表格（markdown 出来的那个，没有 class）得**真的有人给线** ——
-/// `border-collapse` 只回答「线怎么合」，不给线的话表格就是一片裸字，深浅色都一样
+/// A bare table (the one from markdown, with no class) needs **someone to actually draw borders** —
+/// `border-collapse` only answers "how borders merge"; without borders the table is just bare text, in both light and dark
 #[test]
 fn a_plain_markdown_table_gets_real_borders_from_the_stylesheet() {
     let css = default_css();
@@ -847,8 +847,8 @@ fn a_plain_markdown_table_gets_real_borders_from_the_stylesheet() {
     assert!(css.contains("overflow-x: auto;"), "宽内容得有横向滚动的路");
 }
 
-/// `body` 的默认 8px 外边距得抹掉：站点里顶栏要**贴着窗口边**，
-/// 单文件整页则由 `page.css` 做同一件事，8px 不该留在正文外圈。
+/// `body`'s default 8px margin must be removed: in a site the top bar should **hug the window edge**,
+/// while the single-file whole page does the same via `page.css`; 8px should not remain around the body.
 #[test]
 fn the_page_has_no_body_margin_in_a_built_site() {
     let css = asset(SITE_CSS);
@@ -861,36 +861,36 @@ fn the_page_has_no_body_margin_in_a_built_site() {
         page_css.contains("width: 100%") && page_css.contains("max-width: 1080px"),
         "整页正文列应当随窗口收缩，而不是写死宽度：{page_css}"
     );
-    // 同一块底上不该再切一刀：站点名那一行与导航之间没有那条线。
-    // 导航现在为了给下拉菜单建层叠上下文而单独成块，但块里只许有定位，不许有颜色/线。
+    // Do not cut another line in the same background: there is no border between the site-name row and the navigation.
+    // Navigation is now its own block to create a stacking context for dropdown menus, but that block may only have positioning, not colors/borders.
     let nav_at = css.find(".orionml-nav {").expect("导航那块还在");
     let nav_block: String = css[nav_at..].chars().take(100).collect();
     assert!(
         !nav_block.contains("background") && !nav_block.contains("border"),
         "导航那条不该再单独上色或画线：\n{nav_block}"
     );
-    // 纸上要有留白：正文不能顶到纸边
+    // The page needs margins when printed: the body must not run to the paper edge
     let print_at = css.find("@media print").expect("打印那一段");
-    let print_css: String = css[print_at..].chars().take(900).collect();
+    let print_css = &css[print_at..];
     assert!(print_css.contains("padding: 1.5rem;"), "{print_css}");
 }
 
-/// 顶上那一条（站点名那一行 + 下面的导航）是**一整块有色的底**：底色取
-/// `--orionml-bar-bg`、字取 `--orionml-bar-fg`。两个变量的默认值在 `orionml.css` 的调色板
-/// 里，`theme_color` 再盖掉它们 —— 所以 `site.css` 里一个颜色都没写死
+/// The top strip (site-name row + navigation below) is **one colored background**: background comes from
+/// `--orionml-bar-bg`, text from `--orionml-bar-fg`. The defaults for both variables live in the `orionml.css` palette,
+/// and `theme_color` overrides them — so `site.css` hardcodes no colors at all
 #[test]
 fn the_top_bar_is_one_colored_strip_read_off_css_variables() {
     let css = asset(SITE_CSS);
     assert!(css.contains("background: var(--orionml-bar-bg)"), "{css}");
     assert!(css.contains("color: var(--orionml-bar-fg)"), "{css}");
-    // 导航那条自己不再上色：它与站点名那一行是同一块底。
-    // `--orionml-accent` 是**前景色**（深色下它是浅蓝），拿它铺底就是一条刺眼的亮带
+    // The nav row is no longer colored on its own: it shares the same background as the site-name row.
+    // `--orionml-accent` is a **foreground color** (light blue in dark mode); using it as a background creates a glaring bright band
     assert!(!css.contains("background: var(--orionml-accent)"), "{css}");
 }
 
-/// 配了 `theme_color` 就落**四层**覆盖 —— 少一层就有一页掉回默认蓝：
-/// `:root[data-orionml-theme='light']` 的权重比 `:root` 高，钉死浅色的页面
-/// 会把默认值捡回来
+/// When `theme_color` is configured, it lands as **four layers** of overrides — miss one and a page falls back to default blue:
+/// `:root[data-orionml-theme='light']` has higher specificity than `:root`, so pages pinned to light
+/// would pick the default back up
 #[test]
 fn a_configured_theme_color_lands_in_all_four_palette_layers() {
     let color = Color::parse("#123456").expect("合法的十六进制");
@@ -913,14 +913,14 @@ fn a_configured_theme_color_lands_in_all_four_palette_layers() {
     ] {
         assert!(html.contains(&needle), "少了「{needle}」：\n{html}");
     }
-    // 跟随系统那一层靠 `prefers-color-scheme`，它得在深色媒体查询里
+    // The system-following layer relies on `prefers-color-scheme` and must be inside the dark media query
     assert!(
         html.contains(&format!(
             "@media (prefers-color-scheme: dark) {{\n  :root {{ {dark} }}"
         )),
         "少了跟随系统那一层：\n{html}"
     );
-    // 浏览器地址栏也染上 —— 同一个算法，深浅两份
+    // The browser address bar is tinted too — same algorithm, light and dark versions
     assert!(
         html.contains(&format!(
             "<meta name=\"theme-color\" content=\"{}\">",
@@ -930,8 +930,8 @@ fn a_configured_theme_color_lands_in_all_four_palette_layers() {
     );
 }
 
-/// 没配 `theme_color` 就**没有那几层覆盖**：默认值在 `orionml.css` 的调色板里，
-/// 不必每页都带着一份一模一样的
+/// Without `theme_color` there are **no override layers**: the defaults live in the `orionml.css` palette,
+/// so there is no need to carry an identical copy on every page
 #[test]
 fn no_theme_color_means_no_override_block() {
     let html = document(&site_page("正文"));
@@ -939,7 +939,7 @@ fn no_theme_color_means_no_override_block() {
     assert!(!html.contains("theme-color"), "{html}");
 }
 
-/// 字色按**亮度**挑：亮底上再压白字就看不清了（`#ffd166` 那种黄）
+/// Text color is chosen by **luminance**: white text on a light background is unreadable (yellow like `#ffd166`)
 #[test]
 fn a_light_theme_color_gets_dark_text_on_it() {
     let mut page = site_page("正文");
@@ -948,7 +948,7 @@ fn a_light_theme_color_gets_dark_text_on_it() {
     assert!(html.contains("--orionml-bar-fg: #1a1c1f"), "{html}");
 }
 
-/// `::css` 注入的 CSS 靠 `var(--orionml-…)` 取配色，变量名要与 `orionml.css` 对得上
+/// CSS injected by `::css` gets its colors via `var(--orionml-…)`; variable names must match `orionml.css`
 #[test]
 fn the_palette_variables_are_all_there() {
     let css = default_css() + &default_site_css();
@@ -960,8 +960,8 @@ fn the_palette_variables_are_all_there() {
         "--orionml-border",
         "--orionml-surface",
         "--orionml-danger",
-        // 顶栏那块底与压在它上面的字 —— `site.css` 里一个颜色都没写死，
-        // 全靠这两条；深色那两层里也得各有各的一份
+        // The top-bar background and the text on it — `site.css` hardcodes no colors,
+        // so everything relies on these two; the two dark layers need their own copies too
         "--orionml-bar-bg",
         "--orionml-bar-fg",
     ] {
@@ -969,27 +969,27 @@ fn the_palette_variables_are_all_there() {
     }
 }
 
-/// 内联脚本要整份在，也**只带最基本的那几样** —— 少了它页面点不动，
-/// 多带一样就是替用它的人先做了一个决定
+/// The inline script must be present in full, and **carry only the bare minimum** — without it the page is unclickable,
+/// and adding one more thing decides on the user's behalf
 #[test]
 fn the_script_is_embedded_and_does_the_minimum() {
     let js = default_js();
     assert!(js.contains("tabs__tab--on"), "{}", js);
     assert!(js.contains("DOMContentLoaded"), "{}", js);
     assert!(js.contains("addEventListener(\"click\""), "点击切换不能少");
-    // 默认脚本多带一样（方向键、动画、记忆…）就有人得自己去拆，
-    // 而拆一段别人的行为比不写要费劲
+    // If the default script added things like arrow keys, animations, or memory, someone would have to strip them out,
+    // and removing someone else's behavior is harder than not writing it
     assert!(!js.contains("ArrowRight"), "方向键不该由官方工具来定");
-    // 主题开关是站点配置明确要求的（`theme = "system"`）：记住选择属于官方行为，
-    // 不再算“多带”。钉死 light/dark 的站点没有开关，也就不会碰存储。
+    // The theme toggle is explicitly requested by site config (`theme = "system"`): remembering the choice is official behavior,
+    // no longer "extra". Sites pinned to light/dark have no toggle and never touch storage.
     assert!(
         js.contains("localStorage"),
         "system 主题开关要记住上次的选择"
     );
 }
 
-/// 页面里的每一个 `<script>` 都带生成器环境：版本与挂载方式。
-/// 单文件、站点外链、CDN、用户附带脚本都算。
+/// Every `<script>` on the page carries the generator environment: version and loading mode.
+/// Single-file, linked site assets, CDN, and user-supplied scripts all count.
 #[test]
 fn every_generated_script_carries_the_generator_environment() {
     let html = document(&Page {
@@ -1022,8 +1022,8 @@ fn every_generated_script_carries_the_generator_environment() {
     );
 }
 
-/// 附带的那些接在默认的**后面** —— 同优先级时后者胜出，
-/// 所以「改一下」不必把默认那份重写一遍
+/// Extra files come **after** the defaults — on equal specificity the later one wins,
+/// so "change it a bit" does not require rewriting the whole default copy
 #[test]
 fn the_extra_files_come_after_the_defaults() {
     let html = document(&Page {
@@ -1041,8 +1041,8 @@ fn the_extra_files_come_after_the_defaults() {
     assert!(default_js < extra_js, "附带的脚本该在默认之后：{html}");
 }
 
-/// 附带文件里出现闭合标签也不能提前收尾 —— 那是**用户写的**，比默认那份危险。
-/// 默认样式与附带的那几份各是各自的一块 `<style>`，所以数出来是两块
+/// A closing tag in an extra file must not terminate the block early — that is **user-written** and more dangerous than the default.
+/// The default stylesheet and the extra one are each their own `<style>` block, so there are two
 #[test]
 fn the_extra_files_cannot_close_their_own_tags() {
     let html = document(&Page {
@@ -1050,9 +1050,9 @@ fn the_extra_files_cannot_close_their_own_tags() {
         extra_js: &[r#"var s = "</script>";"#.to_string()],
         ..page("x", Assets::Inline)
     });
-    // 默认样式、附带样式，外加 `<noscript>` 里那小块降级样式
+    // Default stylesheet, extra stylesheet, plus the small fallback stylesheet in `<noscript>`
     assert_eq!(html.matches("</style>").count(), 3, "{html}");
-    // 用户那半个闭合标签被去掉了，剩下的字留在样式块里当无害的 CSS 文本
+    // The user's half closing tag is stripped, and the remaining text stays in the style block as harmless CSS text
     assert!(
         !html.contains("a{}</style>"),
         "附带的样式提前收尾了：{html}"
@@ -1060,14 +1060,14 @@ fn the_extra_files_cannot_close_their_own_tags() {
     assert!(!html.contains(r#"</script>";"#), "{html}");
 }
 
-/// 占位符填**一趟**：正文里写着 `{{title}}` 也不能被改掉
+/// Placeholders are filled in **one pass**: `{{title}}` in the body must not be replaced
 #[test]
 fn the_body_is_filled_last_so_placeholders_in_it_survive() {
     let html = document(&page("<p>{{title}} 与 {{unknown}}</p>", Assets::Inline));
     assert!(html.contains("<p>{{title}} 与 {{unknown}}</p>"), "{html}");
 }
 
-/// 认不出的占位符原样留着 —— 模板写错一个字要看得见，而不是悄悄吞掉
+/// Unknown placeholders are left as-is — a typo in the template should be visible, not silently swallowed
 #[test]
 fn an_unknown_placeholder_stays_visible() {
     let out = fill("a {{what}} b {{unclosed", &[("known", "1")]);
@@ -1075,7 +1075,7 @@ fn an_unknown_placeholder_stays_visible() {
     assert_eq!(fill("{{known}}", &[("known", "1")]), "1");
 }
 
-/// 模板里要没有那个占位符 —— 少了的话页面照样出得来，只是标题或脚本悄悄没了
+/// Every placeholder must exist in the template — if missing, the page still renders, just with the title or script quietly gone
 #[test]
 fn the_template_still_has_the_placeholders_the_filler_fills() {
     let template = template();
@@ -1099,8 +1099,8 @@ fn the_template_still_has_the_placeholders_the_filler_fills() {
     }
 }
 
-/// 页面里若用了 `::mermaid`（`class="orionml-mermaid"`），默认 `cdn` 模式会把
-/// mermaid.js 的 `<script src="…">` 写进页面；`none` 模式则不写。
+/// If a page uses `::mermaid` (`class="orionml-mermaid"`), the default `cdn` mode writes
+/// mermaid.js's `<script src="…">` into the page; `none` mode does not.
 #[test]
 fn external_script_cdn_injects_mermaid_when_needed() {
     let page = Page {
@@ -1120,8 +1120,8 @@ fn external_script_cdn_injects_mermaid_when_needed() {
     assert!(!html.contains("katex"), "{html}");
 }
 
-/// 页面里若用了 `::math`（`class="orionml-math"`），默认 `cdn` 模式会把
-/// KaTeX 的 `<script src="…">` 写进页面。
+/// If a page uses `::math` (`class="orionml-math"`), the default `cdn` mode writes
+/// KaTeX's `<script src="…">` into the page.
 #[test]
 fn external_script_cdn_injects_katex_when_needed() {
     let page = Page {
@@ -1138,7 +1138,7 @@ fn external_script_cdn_injects_katex_when_needed() {
         html.contains("cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"),
         "{html}"
     );
-    // 只有 JS 没有 CSS 的话，分式/根号/间距排不对
+    // With JS but no CSS, fractions/radicals/spacing lay out incorrectly
     assert!(
         html.contains("cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"),
         "{html}"
@@ -1146,7 +1146,7 @@ fn external_script_cdn_injects_katex_when_needed() {
     assert!(!html.contains("mermaid"), "{html}");
 }
 
-/// `external_script = none` 时，哪怕页面里有 mermaid / math，也不写脚本标签。
+/// With `external_script = none`, no script tags are written even if the page has mermaid / math.
 #[test]
 fn external_script_none_injects_nothing() {
     let page = Page {
@@ -1163,7 +1163,7 @@ fn external_script_none_injects_nothing() {
     assert!(!html.contains("cdn.jsdelivr.net"), "{html}");
 }
 
-/// 页面里既没有 mermaid 也没有 math，`cdn` 模式也不写脚本标签。
+/// When a page has neither mermaid nor math, `cdn` mode writes no script tags either.
 #[test]
 fn external_script_cdn_no_diagram_no_script() {
     let page = Page {
@@ -1175,8 +1175,8 @@ fn external_script_cdn_no_diagram_no_script() {
     assert!(!html.contains("cdn.jsdelivr.net"), "{html}");
 }
 
-/// 页面里有代码块（`class="language-…"`）时，`cdn` 模式把 highlight.js
-/// 连同 github 浅深两份主题一起写进页面 —— 主题靠 `media` 让系统挑。
+/// When a page has code blocks (`class="language-…"`), `cdn` mode writes highlight.js
+/// along with the github light and dark themes — the themes let the system choose via `media`.
 #[test]
 fn external_script_cdn_injects_hljs_with_both_themes() {
     let page = Page {
@@ -1208,7 +1208,7 @@ fn external_script_cdn_injects_hljs_with_both_themes() {
     );
 }
 
-/// 没有代码块的页面，highlight.js 与主题样式都不带 —— 多背一份不值。
+/// A page without code blocks gets neither highlight.js nor theme styles — carrying an extra copy is not worth it.
 #[test]
 fn no_code_block_no_hljs_nor_theme() {
     let page = Page {
@@ -1221,8 +1221,8 @@ fn no_code_block_no_hljs_nor_theme() {
     assert!(!html.contains("github"), "{html}");
 }
 
-/// 主题摆在用户附的样式之前：`--css` 里换一套自己的 highlight.js 配色，
-/// 仍然是最后说话的那个。
+/// The theme comes before user-supplied styles: if `--css` replaces the highlight.js palette with its own,
+/// it still has the final say.
 #[test]
 fn hljs_theme_yields_to_the_users_own_css() {
     let extra = "/* 这是 --css 附的样式 */".to_string();

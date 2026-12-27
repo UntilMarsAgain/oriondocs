@@ -1,3 +1,3 @@
-//! 本地预览用的 HTTP/SSE 服务。
+//! HTTP/SSE service for the local preview.
 
 pub mod http;

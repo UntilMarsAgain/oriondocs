@@ -1,16 +1,22 @@
-//! 本地预览服务器。
+//! Local preview server.
 //!
-//! HTTP 解析、静态文件（MIME、range、HEAD、目录索引、`..` 防护、chunked）交给
-//! [`axum`] + [`tower_http`]；这里只保留三件本库自己的事：
+//! HTTP parsing and static files (MIME, range, HEAD, directory indexes, `..`
+//! protection, chunked encoding) are delegated to [`axum`] + [`tower_http`]; this
+//! module only keeps the three things this crate owns:
 //!
-//! 1. **产物根可以换**：[`Root`] 里是一个指针，预览重建时先出到新目录，全部写完
-//!    才挪指针。请求要么看到完整的一遍旧产物、要么看到完整的一遍新产物。
-//! 2. **实时刷新**：一条 SSE 长连接，重建完成把 [`Generation`] 加一，页面脚本收到
-//!    `message` 就 `location.reload()`。
-//! 3. **盯文件**：[`collect`] 给 `serve` 的轮询循环提供「文件 → 大小/改动时间」。
+//! 1. **The output root can be swapped**: [`Root`] holds a pointer. When the
+//!    preview rebuilds, output goes to a new directory and the pointer is only
+//!    moved after everything has been written. Requests see either a complete
+//!    old build or a complete new build.
+//! 2. **Live reload**: one long-lived SSE connection. When a rebuild finishes,
+//!    [`Generation`] is incremented and the page script calls
+//!    `location.reload()` upon receiving `message`.
+//! 3. **File watching**: [`collect`] gives the polling loop in `serve` a
+//!    "file → size/modification time" snapshot.
 //!
-//! 手写那一版在请求行长度、chunked、超时与路径上都出过问题，所以 HTTP 这层不再
-//! 自己实现。
+//! The hand-written version had issues with request-line length, chunked
+//! encoding, timeouts, and paths, so this HTTP layer is no longer implemented
+//! from scratch.
 
 use std::collections::BTreeMap;
 use std::convert::Infallible;
@@ -32,35 +38,40 @@ use tower::ServiceExt;
 use tower_http::services::ServeDir;
 use tracing::debug;
 
-/// 正在被服务的那一份产物
+/// The build currently being served
 ///
-/// 换的是**指针**，不是目录里的内容：重建时写进另一个目录，全部写完了才把指针挪过去。
-/// 于是每个请求读到的要么是完整的一遍旧产物、要么是完整的一遍新产物，**中间没有
-/// 「正被 `remove_dir_all`、正写一半」的窗口**。
+/// What changes is the **pointer**, not the directory contents: a rebuild writes
+/// into a different directory and only moves the pointer after everything is
+/// written. Each request therefore sees either a complete old build or a
+/// complete new build, with **no window of being in the middle of
+/// `remove_dir_all` or a half-written rebuild**.
 #[derive(Debug, Clone)]
 pub struct Root {
     dir: Arc<RwLock<PathBuf>>,
 }
 
 impl Root {
-    /// 指着一个还没有产物的目录 —— 那时的请求该是「没有这一页」，不是「空文件」
+    /// Points at a directory that has no build yet — requests then get "no such
+    /// page", not an empty file
     pub fn new(dir: PathBuf) -> Self {
         Root {
             dir: Arc::new(RwLock::new(dir)),
         }
     }
 
-    /// 这一遍服务的是哪个目录。**每个请求取一次**，不是建一次就定死
+    /// Which directory this request is served from. **Read once per request**,
+    /// not fixed when the root is created
     pub fn serving(&self) -> PathBuf {
         match self.dir.read() {
             Ok(dir) => dir.clone(),
-            // 锁中毒只发生在上一个持锁的线程 panic 的时候 —— 那时里面的值仍然是
-            // 好值，预览该继续能用（崩的那一次早就报过错了）
+            // Lock poisoning only happens when the previous holder panicked — the
+            // value inside is still valid then, and the preview should keep
+            // working (the crash was already reported)
             Err(poisoned) => poisoned.into_inner().clone(),
         }
     }
 
-    /// 换到新的一遍。**在全部内容写完之后才调**
+    /// Switch to a new build. **Only call this after all content is written**
     pub fn point_at(&self, dir: &Path) {
         match self.dir.write() {
             Ok(mut current) => *current = dir.to_path_buf(),
@@ -69,15 +80,18 @@ impl Root {
     }
 }
 
-/// 那条长连接。页面脚本连的是它，服务器靠它通知「重出好了」
+/// The long-lived connection. The page script connects to it, and the server
+/// uses it to signal that a rebuild is ready
 pub const EVENTS_PATH: &str = "/__oriondocs/events";
 
-/// 塞进每个页面里的那一小段。**只在 `serve` 出的页面里有**
+/// The small snippet injected into every page. **Only present on pages served
+/// by `serve`**
 ///
-/// 挂的是 `message` 而不是 `reload` —— 服务器发的是 `data: reload`，
-/// 在 SSE 里那是「一条 `message` 事件，载荷是 `reload`」，**不是**一个名叫 `reload`
-/// 的事件。挂错名字的那一版**哪个浏览器都不触发**，而 `EventSource` 对「你监听了
-/// 我没发的事件」**不报任何错**。
+/// It listens for `message`, not `reload` — the server sends `data: reload`,
+/// which in SSE is "a `message` event whose payload is `reload`", **not** an
+/// event named `reload`. The version with the wrong name **fires in no
+/// browser**, and `EventSource` reports **no error** for listening to an event
+/// the server never sends.
 pub const LIVE_RELOAD: &str = concat!(
     "new EventSource(\"",
     "/__oriondocs/events",
@@ -85,27 +99,28 @@ pub const LIVE_RELOAD: &str = concat!(
     ".addEventListener(\"message\", () => location.reload());",
 );
 
-/// 重出的次数。浏览器那边盯着它变没变
+/// Rebuild counter. The browser watches whether it changes
 pub type Generation = Arc<AtomicU64>;
 
-/// 新的一份计数
+/// A fresh counter
 pub fn generation() -> Generation {
     Arc::new(AtomicU64::new(0))
 }
 
-/// 加一次 —— 「重出好了，刷新吧」
+/// Increment once — "the rebuild is ready, reload"
 pub fn bump(generation: &Generation) {
     generation.fetch_add(1, Ordering::Relaxed);
 }
 
-/// 路由之间共享的那两样
+/// The two things shared between routes
 #[derive(Clone)]
 struct AppState {
     root: Root,
     generation: Generation,
 }
 
-/// 收连接，一直收到关掉为止。调用方通常在独立线程里跑它。
+/// Accept connections until shut down. Callers usually run this on a dedicated
+/// thread.
 pub fn serve(listener: std::net::TcpListener, root: Root, generation: Generation) {
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -137,7 +152,8 @@ pub fn serve(listener: std::net::TcpListener, root: Root, generation: Generation
     });
 }
 
-/// 报一句「实际在哪个地址上」—— 端口写 0 时是内核给的，得问它要
+/// Report "which address are we actually on" — port 0 is assigned by the
+/// kernel, so we have to ask it
 pub fn address_of(listener: &std::net::TcpListener) -> String {
     listener
         .local_addr()
@@ -153,10 +169,10 @@ fn router(root: Root, generation: Generation) -> Router {
         .with_state(state)
 }
 
-/// SSE：每 300ms 看一眼计数，变了就发一条 `data: reload`。
+/// SSE: poll the counter every 300ms and send a `data: reload` when it changes.
 ///
-/// `Event::default().data("reload")` 在浏览器里是 **`message`** 事件，载荷是
-/// `reload` —— 与 [`LIVE_RELOAD`] 里挂的名字一一对应。
+/// `Event::default().data("reload")` is a **`message`** event in the browser with
+/// payload `reload` — matching the event name registered in [`LIVE_RELOAD`].
 async fn events(
     State(state): State<AppState>,
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
@@ -178,26 +194,28 @@ async fn events(
     )
 }
 
-/// 静态文件：`ServeDir` 负责目录索引、`/x` → `/x/` 的跳转、range、HEAD、MIME
-/// 与 `..` 防护。根每次请求取一次，于是换根与请求之间没有窗口。
+/// Static files: `ServeDir` handles directory indexes, `/x` → `/x/` redirects,
+/// range, HEAD, MIME, and `..` protection. The root is read once per request, so
+/// there is no window between swapping the root and a request.
 async fn static_files(State(state): State<AppState>, request: Request) -> Response {
     let root = state.root.serving();
     let service = ServeDir::new(root);
     let mut response = match service.oneshot(request).await {
         Ok(response) if response.status() == StatusCode::NOT_FOUND => return not_found(),
-        // `ServeDir` 的响应体是它自己的 `ResponseBody`，换成 axum 的 `Body`
-        // 才能直接作为 handler 的返回值
+        // `ServeDir`'s response body is its own `ResponseBody`; convert it to
+        // axum's `Body` so it can be returned directly from the handler
         Ok(response) => response.map(Body::new),
         Err(infallible) => match infallible {},
     };
-    // 预览产物每重建一遍 URL 不变，缓存住就看不到新内容
+    // Preview URLs stay the same across rebuilds, so caching would hide new content
     response
         .headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
 }
 
-/// 没有这一页时的 HTML。比一行 `404 Not Found` 好读，也方便直接点回站点根。
+/// HTML for a missing page. Easier to read than a bare `404 Not Found`, and
+/// offers a direct link back to the site root.
 fn not_found() -> Response {
     const BODY: &str = "<!DOCTYPE html>\n\
         <meta charset=\"utf-8\">\n\
@@ -218,16 +236,17 @@ fn not_found() -> Response {
     response
 }
 
-// ---------------------------------------------------------------- 盯文件
+// ---------------------------------------------------------------- file watching
 
-/// 文件的一张小照：大小与改动时间。**只比这两样** —— 内容另算，
-/// 而对「改没改」这个问题它们够了
+/// A small snapshot of a file: size and modification time. **Only these two are
+/// compared** — contents are separate, and these are enough for "did it change?"
 fn stamp(path: &Path) -> Option<(u64, std::time::SystemTime)> {
     let meta = std::fs::metadata(path).ok()?;
     Some((meta.len(), meta.modified().ok()?))
 }
 
-/// 递归收下那些路径下的每一个文件（路径本身是文件就收它自己）
+/// Recursively collect every file under those paths (a path that is itself a
+/// file contributes just that file)
 pub fn collect(paths: &[PathBuf]) -> BTreeMap<PathBuf, (u64, std::time::SystemTime)> {
     let mut out = BTreeMap::new();
     for path in paths {
@@ -242,7 +261,7 @@ pub fn collect(paths: &[PathBuf]) -> BTreeMap<PathBuf, (u64, std::time::SystemTi
     out
 }
 
-/// 目录树有多深算封顶 —— 而正文目录不会比这更深
+/// Maximum directory-tree depth — content directories never go deeper than this
 const MAX_DEPTH: usize = 32;
 
 fn walk(dir: &Path, out: &mut BTreeMap<PathBuf, (u64, std::time::SystemTime)>, depth: usize) {
@@ -254,8 +273,10 @@ fn walk(dir: &Path, out: &mut BTreeMap<PathBuf, (u64, std::time::SystemTime)>, d
     };
     for entry in entries.filter_map(Result::ok) {
         let path = entry.path();
-        // 不跟符号链接：`pages/a -> .` 这种环会让这里指数级地扫，也会把项目外
-        // 的文件名带进快照。`file_type()` 取的是目录项自己的类型，不跟链接。
+        // Do not follow symlinks: loops like `pages/a -> .` would make this scan
+        // grow exponentially and would pull filenames from outside the project
+        // into the snapshot. `file_type()` reports the entry's own type without
+        // following the link.
         let Ok(kind) = entry.file_type() else {
             continue;
         };
@@ -274,7 +295,8 @@ fn walk(dir: &Path, out: &mut BTreeMap<PathBuf, (u64, std::time::SystemTime)>, d
 mod tests {
     use super::*;
 
-    /// 快照不跟符号链接：环与指向项目外的链接都不该被扫进来
+    /// The snapshot does not follow symlinks: neither loops nor links pointing
+    /// outside the project should be scanned
     #[cfg(unix)]
     #[test]
     fn the_watch_snapshot_does_not_follow_symlinks() {
@@ -295,7 +317,8 @@ mod tests {
         assert!(!seen.contains_key(&dir.path().join("外链.orionml")));
     }
 
-    /// 换根换的是指针：旧目录的读者不受影响，新请求从新目录取
+    /// Swapping the root swaps the pointer: readers of the old directory are
+    /// unaffected, and new requests read from the new directory
     #[test]
     fn the_root_pointer_swaps_instead_of_wiping() {
         let first = tempfile::tempdir().expect("造得出临时目录");
@@ -309,7 +332,7 @@ mod tests {
         assert_eq!(root.serving(), second.path());
     }
 
-    /// 页面里挂的事件名与服务器发的事件名对得上
+    /// The event name registered in the page matches the one the server sends
     #[test]
     fn the_script_listens_for_message() {
         assert!(
@@ -377,7 +400,8 @@ mod tests {
         );
     }
 
-    /// 目录地址带斜杠：`/guide` 跳到 `/guide/`，相对链接才不会指错一层
+    /// Directory URLs get a trailing slash: `/guide` redirects to `/guide/` so
+    /// relative links resolve at the right level
     #[tokio::test]
     async fn a_directory_without_a_slash_is_redirected() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -400,7 +424,7 @@ mod tests {
         );
     }
 
-    /// 没有的页给的是我们那张 404，而不是一行空响应
+    /// A missing page gets our HTML 404, not an empty response
     #[tokio::test]
     async fn a_missing_page_gets_the_html_404() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -425,7 +449,8 @@ mod tests {
         );
     }
 
-    /// `..` 走不出产物根 —— 这是库的路径校验，不是我们的
+    /// `..` cannot escape the output root — that is the library's path
+    /// validation, not ours
     #[tokio::test]
     async fn parent_segments_do_not_escape_the_root() {
         let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -442,7 +467,8 @@ mod tests {
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
-    /// 事件流本身：响应头得是 SSE，且不阻塞 handler 返回
+    /// The event stream itself: response headers must be SSE, and it must not
+    /// block the handler from returning
     #[tokio::test]
     async fn the_event_stream_answers_with_sse_headers() {
         let dir = tempfile::tempdir().expect("造得出临时目录");

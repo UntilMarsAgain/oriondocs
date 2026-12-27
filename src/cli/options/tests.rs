@@ -55,7 +55,7 @@ fn the_workdir_flag_lands_on_either_side_of_the_subcommand() {
 
 #[test]
 fn new_needs_a_page_name() {
-    assert!(fail(&["new"]).contains("页名"));
+    assert!(fail(&["new"]).contains("PAGE"));
     match parse(&["new", "指南/入门"]).command {
         Command::New(new) => assert_eq!(new.name, "指南/入门"),
         other => panic!("要的是 new，给的是 {other:?}"),
@@ -126,22 +126,16 @@ fn repair_takes_no_arguments() {
 fn the_help_note_is_in_the_help_text() {
     let help = Cli::command().render_long_help().to_string();
     assert!(help.contains("::note"), "{help}");
-    assert!(help.contains("缩进"), "{help}");
+    assert!(help.contains("indentation"), "{help}");
 }
 
 #[test]
-fn the_help_is_chinese_throughout() {
+fn the_help_is_english_throughout() {
     let help = Cli::command().render_long_help().to_string();
-    for english in [
-        "Usage:",
-        "Options:",
-        "Arguments:",
-        "Commands:",
-        "Print help",
-        "Print version",
-    ] {
-        assert!(!help.contains(english), "帮助里混进了 {english}：\n{help}");
+    for chinese in ["用法", "选项", "子命令", "参数", "显示帮助"] {
+        assert!(!help.contains(chinese), "帮助里混进了 {chinese}：\n{help}");
     }
-    assert!(help.contains("用法："), "{help}");
-    assert!(help.contains("显示帮助"), "{help}");
+    assert!(help.contains("Usage:"), "{help}");
+    assert!(help.contains("Commands:"), "{help}");
+    assert!(help.contains("Show help"), "{help}");
 }

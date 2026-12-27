@@ -4,15 +4,17 @@ use crate::support::url::encode_href;
 
 use super::PAGE_SUFFIXES;
 
-/// 砍掉末尾的页面后缀（带点，比大小写不敏感 —— 归一本来就要转小写）。
-/// 不是 `.orionml` 就原样留着：`2.0.说明` 里的 `.说明` 不该被当成后缀砍掉
+/// Strip a trailing page suffix (with the dot, case-insensitive — normalization lowercases
+/// anyway). Anything that is not `.orionml` is kept as-is: the `.notes` in `2.0.notes` should not be
+/// cut off as a suffix
 pub(super) fn strip_suffix(text: &str) -> &str {
     PAGE_SUFFIXES
         .iter()
         .find_map(|suffix| {
             let cut = text.len().checked_sub(suffix.len() + 1)?;
-            // 先比一比再切：`cut` 未必落在字符边界上（`入门` 的长度正好让 `.orionml`
-            // 那次尝试切在字的中间），而 `text[..cut]` 会当场 panic
+            // Compare before slicing: `cut` may not land on a character boundary (the length of
+            // `getting-started` can make the `.orionml` attempt slice mid-character), and `text[..cut]` would
+            // panic immediately
             let dotted = format!(".{suffix}");
             text.get(cut..)
                 .filter(|tail| tail.eq_ignore_ascii_case(&dotted))
@@ -21,12 +23,14 @@ pub(super) fn strip_suffix(text: &str) -> &str {
         .unwrap_or(text)
 }
 
-/// 页面键的校验：键最终会变成产物里的路径，任何一段都不能是 `.` / `..`、
-/// 不能带反斜杠或控制字符。**在算输出路径之前调用** —— 校验不过的键
-/// 连 `PathBuf` 都不该拼出来。
+/// Validation of a page key: the key eventually becomes a path in the output, so no segment may
+/// be `.` / `..`, and it may not contain backslashes or control characters. **Call this before
+/// computing the output path** — a key that fails validation should never even be assembled into
+/// a `PathBuf`.
 ///
-/// 反斜杠在 Unix 上本来是合法文件名字符，但它在 Windows 上是分隔符；一个键
-/// 如果两边解释不同，同一个项目在两个平台上的产物就会不一样。这里统一拒绝。
+/// A backslash is a legal filename character on Unix, but a separator on Windows; if a key were
+/// interpreted differently on the two sides, the same project would produce different output on
+/// the two platforms. Reject it uniformly here.
 pub fn check_key(key: &str) -> Result<(), String> {
     if key.is_empty() {
         return Err("页面键不能为空".to_string());
@@ -45,8 +49,9 @@ pub fn check_key(key: &str) -> Result<(), String> {
         if segment.chars().any(char::is_control) {
             return Err(format!("页面键「{key}」里有控制字符"));
         }
-        // Windows 上这些名字不能当文件/目录名。站点通常要能跨平台构建，
-        // 所以在哪个平台上都拒绝，而不是等到 Windows 上才炸。
+        // These names cannot be used as file/directory names on Windows. Sites usually need to
+        // build cross-platform, so reject them on every platform instead of waiting until it
+        // blows up on Windows.
         if windows_reserved(segment) {
             return Err(format!(
                 "页面键「{key}」里的「{segment}」是 Windows 保留名，换个名字"
@@ -56,7 +61,7 @@ pub fn check_key(key: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Windows 设备名（不区分大小写，带不带后缀都算）
+/// Windows device names (case-insensitive, with or without an extension)
 fn windows_reserved(segment: &str) -> bool {
     let stem = segment
         .split('.')
@@ -72,17 +77,18 @@ fn windows_reserved(segment: &str) -> bool {
     else {
         return false;
     };
-    // COM1..COM9 / LPT1..LPT9；COM0 与 COM10 不是保留名
+    // COM1..COM9 / LPT1..LPT9; COM0 and COM10 are not reserved names
     rest.len() == 1 && matches!(rest.as_bytes()[0], b'1'..=b'9')
 }
 
-/// 输出文件：`<键>/index.html`。
+/// Output file: `<key>/index.html`.
 ///
-/// **首页是个例外**：`oriondocs.toml` 的 `index` 指的那一页落在 `build/index.html`，
-/// 而不是 `<键>/index.html` —— 后者会让站点根上多出一层没人访问得到的目录。
+/// **The home page is the exception**: the page that `index` in `oriondocs.toml` points to lands
+/// at `build/index.html`, not `<key>/index.html` — the latter would add an unreachable directory
+/// level at the site root.
 ///
-/// 这里再挡一次 `.` / `..`：调用方应当先走 [`check_key`]，但拼路径这一步
-/// 是最后一道闸，不能只靠上游记得查。
+/// This blocks `.` / `..` once more: callers should have gone through [`check_key`] first, but
+/// path assembly is the last gate and cannot rely on upstream callers remembering to check.
 pub fn output_of(key: &str, home: &str) -> PathBuf {
     let mut out = PathBuf::new();
     if key != home {
@@ -97,11 +103,12 @@ pub fn output_of(key: &str, home: &str) -> PathBuf {
     out
 }
 
-/// 一个链接目标的**归一**写法：拿来查表的那把钥匙。
+/// The **normalized** form of a link target: the key used for table lookups.
 ///
-/// 宽松到能容下人手写出来的东西，严格到不会认错：`\` 当 `/`、前后空白、
-/// 前导 `./` 与 `/`、结尾的 `/`，以及 `.orionml` 后缀，一律去掉；比大小写不敏感。
-/// 空串不算目标。
+/// Loose enough to accept what people write by hand, strict enough not to misidentify:
+/// `\` treated as `/`, leading/trailing whitespace, leading `./` and `/`, trailing `/`, and the
+/// `.orionml` suffix are all stripped; comparison is case-insensitive. An empty string is not a
+/// target.
 pub fn normalize(target: &str) -> Option<String> {
     let mut text = target.trim().replace('\\', "/");
     text = text.trim_start_matches('/').to_string();
@@ -110,7 +117,7 @@ pub fn normalize(target: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_lowercase())
 }
 
-/// `template:` 开头的目标是**模板页**，不是站内页面
+/// A target starting with `template:` is a **template page**, not an in-site page
 pub fn is_template_target(target: &str) -> bool {
     let trimmed = target.trim();
     trimmed
@@ -118,11 +125,11 @@ pub fn is_template_target(target: &str) -> bool {
         .is_some_and(|(prefix, _)| prefix.trim().eq_ignore_ascii_case("template"))
 }
 
-/// 从一页走到站点根的资源目录：`../` × (键的段数) + `assets`。
+/// Walk from a page to the site-root assets directory: `../` × (number of key segments) + `assets`.
 ///
-/// 与 [`href`] 同样要数层数：产物是目录式地址，`示例/` 里写 `assets/orionml.css` 会解析到
-/// `/示例/assets/orionml.css` —— 那里没有东西，于是**样式与脚本全丢，而且不报错**
-/// （页面照出得来，只是光着身子）。
+/// Like [`href`], this has to count levels: output uses directory-style URLs, so writing
+/// `assets/orionml.css` inside `example/` resolves to `/example/assets/orionml.css` — nothing is there,
+/// so **all styles and scripts are lost, without any error** (the page still renders, just naked).
 pub fn assets_href(key: &str, home: &str) -> String {
     format!(
         "{}{}",
@@ -131,18 +138,23 @@ pub fn assets_href(key: &str, home: &str) -> String {
     )
 }
 
-/// 从 `from`（一页的键）走到 `to` 的地址。
+/// The URL from `from` (a page key) to `to`.
 ///
-/// **页与页之间是相对的**，每退一层加一个 `../`，目标总是以 `/` 结尾 —— 产物是
-/// **目录**，不是文件。相对地址而不是从站点根算的绝对地址：这样 `build/index.html`
-/// 拷到任何地方、挂在子路径下，链接都还对。
+/// **Pages are relative to each other**, with one `../` per level walked up, and the target
+/// always ends in `/` — the output is a **directory**, not a file. Relative URLs rather than
+/// absolute ones computed from the site root: this way links still work when `build/index.html`
+/// is copied anywhere or mounted under a subpath.
 ///
-/// 要退几层 = **`from` 的段数**：键 `指南/深入/安装` 的页落在 `/指南/深入/安装/`，
-/// 从那儿回站点根要退三层。而首页落在站点根上（`build/index.html`，段数 0），退 0 层。
+/// Number of levels to walk up = **number of segments in `from`**: a page with key
+/// `guide/deep/install` lands at `/guide/deep/install/`, so getting from there back to the site root takes
+/// three levels. The home page sits at the site root (`build/index.html`, 0 segments), so it
+/// walks up 0 levels.
 ///
-/// 首页**不是**特例：`../` × 0 就是空串，空串在地址里指的是当前目录，正是首页自己。
+/// Home is **not** a special case: `../` × 0 is the empty string, which in a URL means the current
+/// directory — which is home itself.
 pub fn href(from: &str, to: &str, home: &str) -> String {
-    // 首页不能走下面那条：它没有 `<根>/<键>/` 那个目录，退回去也只是回到它自己
+    // Home cannot take the path below: it has no `<root>/<key>/` directory, and walking up just
+    // returns to itself
     if to == home {
         return root_href(from, home);
     }
@@ -152,8 +164,8 @@ pub fn href(from: &str, to: &str, home: &str) -> String {
     out
 }
 
-/// 一个键有几段。首页落在站点根上，**算 0 段** ——
-/// 它不是 `<根>/<键>/` 那个目录，而是 `<根>/index.html` 那个文件
+/// How many segments a key has. The home page sits at the site root, so it **counts as 0
+/// segments** — it is not the `<root>/<key>/` directory, but the `<root>/index.html` file
 fn segments(key: &str, home: &str) -> usize {
     if key == home {
         return 0;
@@ -161,10 +173,11 @@ fn segments(key: &str, home: &str) -> usize {
     key.split('/').filter(|one| !one.is_empty()).count()
 }
 
-/// 从 `from` 走到站点根的地址：`../` × [`segments`]
+/// The URL from `from` to the site root: `../` × [`segments`]
 ///
-/// 首页给的是 `./` 而不是空串：空串在地址里指的是「当前目录」，可从 `/示例/` 出发
-/// 那指的是 `/示例/` 自己 —— 首页链接到自己，看着像坏了
+/// Home returns `./` rather than an empty string: an empty string in a URL means "current
+/// directory", and from `/example/` that is `/example/` itself — a home link pointing to itself looks
+/// broken
 fn root_href(from: &str, home: &str) -> String {
     let depth = segments(from, home);
     if depth == 0 {

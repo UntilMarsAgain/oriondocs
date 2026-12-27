@@ -7,7 +7,7 @@ use crate::project::Project;
 use super::rebuild::pages_of;
 use super::temp::{preview_name, temp_dir};
 
-/// 一份项目（`init` 建出来的骨架）
+/// A project (the scaffold created by `init`)
 fn scaffold() -> (tempfile::TempDir, Project) {
     let dir = tempfile::tempdir().expect("造得出临时目录");
     let root = dir.path().join("站点");
@@ -30,7 +30,7 @@ fn options() -> Build {
     }
 }
 
-/// 一遍出站点，计数加一 —— 浏览器那边就是靠这个数知道要刷新
+/// Building once bumps the counter — that is how the browser knows to refresh
 #[test]
 fn a_rebuild_bumps_the_counter_so_browsers_reload() {
     let (_dir, project) = scaffold();
@@ -49,11 +49,12 @@ fn a_rebuild_bumps_the_counter_so_browsers_reload() {
     );
 }
 
-/// **换根而不是清空**：每一遍出在自己的子目录里，指针在写完之后才挪。
+/// **Switch roots instead of wiping**: each build goes into its own subdirectory, and the pointer
+/// moves only after writing finishes.
 ///
-/// 这条钉的是一个真 bug：以前每一遍都 `remove_dir_all` 正在被服务的那个目录，
-/// 而 HTTP 线程随时可能正在 `File::open` 它 —— 那个窗口里请求要么拿到
-/// `ENOENT`（CSS 突然没了），要么拿到半截的 HTML
+/// This pins down a real bug: previously every build ran `remove_dir_all` on the directory being
+/// served, while an HTTP thread could be in `File::open` on it at any moment — during that window
+/// a request would either get `ENOENT` (CSS suddenly missing) or a half-written HTML file
 #[test]
 fn the_directory_being_served_is_never_wiped_out_from_under_readers() {
     let (_dir, project) = scaffold();
@@ -69,7 +70,7 @@ fn the_directory_being_served_is_never_wiped_out_from_under_readers() {
         serving.display()
     );
 
-    // 第二遍：**正在被服务的那个目录一个字节都不许动**
+    // Second build: **not a single byte of the directory being served may change**
     let before: Vec<_> = walk(&serving)
         .into_iter()
         .map(|one| (one.0, one.1))
@@ -81,7 +82,7 @@ fn the_directory_being_served_is_never_wiped_out_from_under_readers() {
         .collect();
     assert_eq!(before, after, "旧的那一遍被动了 —— 它可能正被人读着");
 
-    // 指针挪到新的一遍上，而新的一遍是完整的
+    // The pointer moves to the new build, and the new build is complete
     let moved = root.serving();
     assert_ne!(moved, serving, "指针该挪到新的一遍上");
     assert!(
@@ -91,7 +92,7 @@ fn the_directory_being_served_is_never_wiped_out_from_under_readers() {
     );
 }
 
-/// 走一遍的资源清单（相对路径 + 内容），用来比较「有没有被动过」
+/// A manifest of all resources (relative path + contents), used to check whether anything was touched
 fn walk(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     let mut out = Vec::new();
     let mut queue = vec![dir.to_path_buf()];
@@ -112,10 +113,12 @@ fn walk(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     out
 }
 
-/// 防抖真的在等：没人再写了，也要**等满整个窗口**才说稳。
+/// Debouncing really waits: even when nobody is writing anymore, it must **wait out the whole
+/// window** before reporting stable.
 ///
-/// 以前这里走的是 `wait` —— 它看见改动立刻返回，于是 `SETTLE` 那一趟只睡了一跳
-/// 就回来了，承诺的「等它稳下来」根本没发生。这条钉的就是那一下
+/// This used to call `wait` — it returned immediately upon seeing a change, so the `SETTLE` pass
+/// came back after a single tick, and the promised "wait for it to settle" never happened. This
+/// test pins down that moment
 #[test]
 fn settle_waits_out_its_whole_window_before_reporting_stable() {
     let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -133,7 +136,8 @@ fn settle_waits_out_its_whole_window_before_reporting_stable() {
     );
 }
 
-/// 一直有人在写也得有个头：等满上限就先出，不能挂在这儿
+/// Constant writing still has to end somewhere: once the cap is reached, build anyway instead of
+/// hanging here
 #[test]
 fn settle_gives_up_instead_of_waiting_forever() {
     let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -141,8 +145,8 @@ fn settle_gives_up_instead_of_waiting_forever() {
     std::fs::write(&path, "# 一").expect("写得下");
     let watch = Watch::new(vec![path.clone()]);
 
-    // 每 20 毫秒写一次，而且**每次长度都不一样** —— 靠大小就认得出它变了，
-    // 不必去赌文件系统的时间戳精度
+    // Write every 20 ms, and **make each write a different length** — size alone reveals the
+    // change, without having to gamble on filesystem timestamp precision
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let writer = {
         let stop = std::sync::Arc::clone(&stop);
@@ -163,15 +167,16 @@ fn settle_gives_up_instead_of_waiting_forever() {
     writer.join().expect("写手停得下");
 
     assert!(!stable, "一直在写，不该报稳");
-    // 上限是 `limit × 4`：挂住的话这条会等到天荒地老
+    // The cap is `limit × 4`: if it hangs, this check would wait forever
     assert!(started.elapsed() < Duration::from_secs(5), "等太久了");
 }
 
-/// 出的页面里要真有那段「变了就刷新」的脚本，而**普通的 build 不带**
+/// Built pages must actually contain the "refresh on change" script, and **a regular build must
+/// not**
 #[test]
 fn the_reload_script_shows_up_only_under_serve() {
     let (_dir, project) = scaffold();
-    // 先正经 build 一次，才有「不带那段脚本的产物」可比
+    // Do a regular build first so there is an output without the script to compare against
     crate::project::build::build_into(
         &project,
         &Build {
@@ -218,7 +223,7 @@ fn the_reload_script_shows_up_only_under_serve() {
     );
 }
 
-/// 每一页都要有 —— 深层页里的那段也得在
+/// Every page must have it — including deeply nested pages
 #[test]
 fn every_page_gets_the_reload_script() {
     let (_dir, project) = scaffold();
@@ -249,8 +254,8 @@ fn every_page_gets_the_reload_script() {
     }
 }
 
-/// 盯着的路径要盖住正文、模板、配置，外加配置里指的那几个文件
-/// （`extra_css` / `extra_js` / `favicon` —— 它们每次出站点都要读）
+/// Watched paths must cover pages, templates, config, plus the files named in config
+/// (`extra_css` / `extra_js` / `favicon` — they are read on every site build)
 #[test]
 fn the_watched_paths_cover_everything_a_build_reads() {
     let (_dir, project) = scaffold();
@@ -282,7 +287,7 @@ fn the_watched_paths_cover_everything_a_build_reads() {
     }
 }
 
-/// 改一个字、新加一个、删掉一个，都要被认出来
+/// A one-character edit, an addition, and a deletion must all be noticed
 #[test]
 fn a_changed_added_or_removed_file_is_all_noticed() {
     let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -304,7 +309,7 @@ fn a_changed_added_or_removed_file_is_all_noticed() {
     assert!(watch.diff().is_none(), "认过一次就该记下了");
 }
 
-/// 认出来的是**哪些**文件 —— 报给作者看，他才知道工具看见了什么
+/// **Which** files were noticed — report them to the author so they know what the tool saw
 #[test]
 fn the_changed_files_are_named() {
     let dir = tempfile::tempdir().expect("造得出临时目录");
@@ -325,12 +330,12 @@ fn the_changed_files_are_named() {
     );
 }
 
-/// 预览的临时目录每次是新的 —— 上一回留下的会被清掉
+/// The preview temp directory is fresh every time — leftovers from the previous run are cleared
 #[test]
 fn the_preview_directory_is_fresh_every_time() {
     let dir = tempfile::tempdir().expect("造得出临时目录");
     std::env::set_current_dir(dir.path()).expect("切得进去");
-    // temp_dir 用的是进程号，所以这个用例只能验「不报错 + 是空目录」
+    // temp_dir uses the process ID, so this test can only verify "no error + empty directory"
     let preview = temp_dir().expect("建得出");
     assert!(preview.is_dir());
     assert!(
@@ -353,9 +358,10 @@ fn the_preview_directory_is_fresh_every_time() {
     assert_eq!(preview, again);
 }
 
-/// 目录名里**只有 ASCII** —— `std::env::temp_dir()` 给的那条路径会被系统按自己的
-/// 编码重新解释一遍，夹在中间的非 ASCII 字符最容易在那一步变成乱码，于是
-/// `exists` 与 `remove_dir_all` 指不到同一个目录
+/// **ASCII only** in the directory name — the path from `std::env::temp_dir()` is reinterpreted by
+/// the system using its own encoding, and non-ASCII characters in the middle are most likely to
+/// turn into mojibake at that step, so `exists` and `remove_dir_all` would not refer to the same
+/// directory
 #[test]
 fn the_preview_directory_name_is_pure_ascii() {
     let name = preview_name();
@@ -367,7 +373,7 @@ fn the_preview_directory_name_is_pure_ascii() {
     );
 }
 
-/// 每一遍的目录名也只用 ASCII：它同样会落到文件系统上
+/// Per-build directory names are ASCII only too: they also end up on the filesystem
 #[test]
 fn the_turn_directory_name_is_pure_ascii() {
     for turn in [0, 1, 7, 42] {
@@ -377,7 +383,7 @@ fn the_turn_directory_name_is_pure_ascii() {
     }
 }
 
-/// 指定端口被占用时自动向后找一个空闲端口，并返回实际端口号
+/// When the requested port is busy, probe upward for a free port and return the actual port
 #[test]
 fn a_busy_port_is_skipped_for_a_free_one() {
     let busy = TcpListener::bind(("127.0.0.1", 0)).expect("先占一个端口");
@@ -393,7 +399,7 @@ fn a_busy_port_is_skipped_for_a_free_one() {
     drop(busy);
 }
 
-/// 端口写 0 时交给系统挑，不标记为“探测换端口”
+/// Port 0 lets the OS pick, without marking it as a "probed port switch"
 #[test]
 fn port_zero_lets_the_os_pick_without_marking_a_probe() {
     let (listener, probed) = bind_listener("127.0.0.1", 0).expect("系统该挑得出");

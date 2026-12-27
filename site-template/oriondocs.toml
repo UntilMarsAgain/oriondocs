@@ -1,73 +1,73 @@
-# OrionML 站点配置（oriondocs）
+# OrionML site configuration (oriondocs)
 
-# 站点名称（必填）
+# Site name (required)
 site_name = "{{site_name}}"
 
-# 站点描述
+# Site description
 site_description = ""
 
-# 站点语言
-lang = "zh-Hans"
+# Site language
+lang = "en"
 
-# 站点地址
-# 在静态托管部署时，需要使用站点地址以确保链接指向正确页面
-# 本地预览时可不填写
+# Site URL
+# When deploying to static hosting, set the site URL so links point to the right pages.
+# Optional for local preview.
 # base_url = "https://example.github.io/repo/"
 
-# 仓库地址
-# 站点的仓库地址，没有时可不填写
+# Repository URL
+# Optional; omit if the site has no repository.
 # repo_url = ""
 
-# 图标
-# 此图标会出现在浏览器的标签页上
+# Icon
+# Shown in the browser tab.
 favicon = "assets/logo.svg"
 
-# 标识
-# 此图标会出现在页面顶栏
+# Logo
+# Shown in the page header.
 logo = "assets/logo.svg"
 
-# 底栏
-# 底栏可使用 OrionML 格式书写
-footer = "底栏显示在这里"
+# Footer
+# Footer content supports OrionML syntax.
+footer = "Footer text goes here"
 
-# 正文文件夹（必填）
+# Pages directory (required)
 pages_dir = "pages"
 
-# 模板文件夹（必填）
+# Templates directory (required)
 templates_dir = "templates"
 
-# 用户模板最多嵌套层数（默认 64）
+# Maximum user template nesting depth (default: 64)
 # max_template_depth = 64
 
-# 站点输出文件夹（必填）
-# 构建静态站点时，会输出到此文件夹
+# Site output directory (required)
+# Builds are written to this directory.
 build_dir = "build"
 
-# 首页的页键（必填）
-# 这一页会落在站点根的 index.html
+# Home page key (required)
+# This page is emitted as index.html at the site root.
 index = "index"
 
-# 覆盖目录
-# 此目录能在完成构建后，覆盖构建目录中的对应文件，并创建尚不存在的文件
+# Override directory
+# Files here overwrite matching files in the build output and add files that do not exist yet.
 # override_dir = "override"
 
-# 页面主题
-# 可选：light、dark、system
+# Page theme
+# Options: light, dark, system
 theme = "system"
 
-# 主题色
-# 顶栏文本会自动适配颜色亮暗
+# Theme color
+# Header text color adapts automatically to the background brightness.
 theme_color = "#2f6fd0"
 
-# 附加的CSS与JS。
+# Additional CSS and JS.
 # extra_css = []
 # extra_js = []
 
-# 导航栏：字符串 / 旧写法单项表 / 带 children 的下拉菜单
-# nav = ["首页", { label = "指南", page = "指南/入门", children = [
-#   { label = "安装", page = "指南/安装" },
+# Navigation bar: strings / legacy single-item tables / dropdowns with children
+# nav = ["Home", { label = "Guide", page = "guide/intro", children = [
+#   { label = "Install", page = "guide/install" },
 # ] }]
 
-# 目录页在导航栏的显示名
-# 不提供则不生成
+# Display name of the table-of-contents page in the navigation bar
+# Omit to not generate it
 toc = "contents"

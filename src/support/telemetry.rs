@@ -1,17 +1,21 @@
-//! 日志：把 `tracing` 的订阅器装起来。
+//! Logging: installs the `tracing` subscriber.
 //!
-//! 默认装一个 **INFO** 级的 `fmt` 订阅器，写到**标准错误** —— 于是
-//! `oriondocs 正文.oriondocs > 输出.html` 出来的文件里没有一行日志，而「建了哪些页」「红链几条」
-//! 这类报告仍看得见。`--debug` 把级别降到 DEBUG，渲染规模、扫描结果这些排查信息也出来。
+//! By default it installs an **INFO**-level `fmt` subscriber writing to
+//! **stderr** — so `oriondocs guide.oriondocs > output.html` produces a file with no
+//! log lines, while reports like "which pages were built" and "how many broken
+//! links" remain visible. `--debug` lowers the level to DEBUG, exposing
+//! diagnostics such as render size and scan results.
 
 use std::sync::Once;
 
 static INSTALLED: Once = Once::new();
 
-/// 装订阅器。`debug` 决定最低级别；重复调用无害（`Once`）。
+/// Install the subscriber. `debug` sets the minimum level; repeated calls are
+/// harmless (`Once`).
 pub fn install(debug: bool) {
-    // 不读 RUST_LOG：EnvFilter 会把 matchers 与 regex 拖进来（传递依赖多两个 crate），
-    // 而这条命令行是零依赖的取舍。要调档改下面这一行。
+    // Do not read RUST_LOG: EnvFilter would pull in matchers and regex (two
+    // extra transitive crates), and this command-line tool has a zero-dependency
+    // policy. To adjust levels, change the line below.
     use tracing_subscriber::filter::{LevelFilter, Targets};
     use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
@@ -26,8 +30,9 @@ pub fn install(debug: bool) {
         std::io::stderr().is_terminal()
     };
     INSTALLED.call_once(|| {
-        // 只给自己这两个 crate 放宽到 DEBUG：html5ever 这类依赖在 DEBUG 级会逐
-        // token 打树构建过程，`--debug` 一开就淹没真正想看的行。
+        // Relax the level to DEBUG only for our two crates: dependencies like
+        // html5ever log tree construction token by token at DEBUG, which would
+        // drown out the lines we actually want once `--debug` is on.
         let filter = Targets::new()
             .with_default(LevelFilter::INFO)
             .with_target("orionml", level)

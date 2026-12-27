@@ -1,2 +1,2 @@
-# oriondocs build 的产物，不进版本库
+# oriondocs build output; not tracked in version control
 /build/

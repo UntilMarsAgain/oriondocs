@@ -1,64 +1,73 @@
-//! 整页外壳：**这个二进制**的活，不是库的。
+//! The full-page shell: **this binary's** job, not the library's.
 //!
-//! 库（`orionml`）给的是 HTML **片段**，「外面长什么样、点一下会发生什么」一概不问。所以
-//! 外壳、以及它带的那几样东西，默认在 `oriondocs/assets/`；站点根可以放
-//! `template.html` 和 `assets/` 下的同名文件覆盖它们，`--builtin` 则强制用内建版本：
+//! The library (`orionml`) provides HTML **fragments** and does not care what it looks like
+//! outside or what happens on click. So the shell and the things it carries live by default
+//! in `oriondocs/assets/`; a site root may override them by placing `template.html` and files
+//! with the same names under `assets/`, and `--builtin` forces the built-in versions:
 //!
-//! | 文件 | 是什么 |
+//! | File | What it is |
 //! |---|---|
-//! | `template.html` | 页面**模板**：带 `{{placeholder}}`；站点根可放一份覆盖 |
-//! | `orionml.css` | **可选的基础主题**：配色变量、通用排版、问题框与打印 |
-//! | `page.css` | **只在 `render --full` 里内联**的整页层：浏览器 reset 与 1080px 正文列 |
-//! | `orionml.js` | **最简**的默认行为：点一下就切选项卡 |
-//! | `site.css` | **只在站点里**的那一层外壳：顶栏、那一列的限宽与卡片、页首页尾 |
+//! | `template.html` | The page **template**: contains `{{placeholder}}`; a site root can place its own copy to override |
+//! | `orionml.css` | **Optional base theme**: color variables, general typography, callout boxes, and printing |
+//! | `page.css` | The full-page layer **inlined only in `render --full`**: browser reset and the 1080px body column |
+//! | `orionml.js` | **Minimal** default behavior: click to switch tabs |
+//! | `site.css` | The shell layer **used only on sites**: top bar, column width limit and cards, page header/footer |
 //!
-//! 组件样式由标准库模板自己的 `::css` 提供，随页面收集进 `<head>`；`orionml.css`
-//! 只保留可选的主题与基础排版，不加载它也不会丢组件外观。
+//! Component styles are provided by the standard library's own `::css` templates and are
+//! collected into `<head>` with the page; `orionml.css` keeps only optional theming and base
+//! typography, and omitting it does not lose component styling.
 //!
-//! **模板与资源都不写在代码里**：那整个目录由 [`include_dir!`] 在**编译期**嵌进二进制，
-//! 于是
+//! **Neither templates nor assets are written in code**: that whole directory is embedded
+//! into the binary at **compile time** by [`include_dir!`], so
 //!
-//! - `render --full` 把样式与脚本**内联**进去，一个文件就是整个页面，拷走还能看；
-//! - `build` 把资源从二进制里**拷出来**到 `assets/`，页面用 `<link>` / `<script src>`
-//!   指过去 —— 几十个页面共用一份，不必每页里都塞一遍。
+//! - `render --full` **inlines** styles and scripts, so one file is the whole page and still
+//!   works after being copied elsewhere;
+//! - `build` **copies** the assets out of the binary into `assets/`, and pages point at them
+//!   with `<link>` / `<script src>` — dozens of pages share one copy instead of embedding it
+//!   in every page.
 //!
-//! 许可与库一样是 MIT，**自取即可** —— 想改就复制一份去改。
+//! The license is MIT, same as the library: **take it freely** — copy it and modify it as you wish.
 //!
-//! ## 模板里的占位符
+//! ## Placeholders in the template
 //!
-//! 双花括号包着名字，一共十一个：
+//! Names wrapped in double curly braces, eleven in total:
 //!
-//! | 占位符 | 填什么 |
+//! | Placeholder | What fills it |
 //! |---|---|
-//! | `{{lang_attr}}` | `<html lang="…">` 那一段；不提供语言时是空 |
-//! | `{{theme_attr}}` | 主题属性，如 ` data-orionml-theme="dark"`；不钉主题（`system` 或不写）就是空 |
-//! | `{{title}}` | `<title>` 的内容 |
-//! | `{{icons}}` | `<link rel="icon">`；没配 favicon 就是空 |
-//! | `{{meta}}` | `<meta name="description">` 与 `<link rel="canonical">`；**哪样没配就没有哪样** |
-//! | `{{env}}` | OrionML 环境 JSON（`<script id="orionml-env">`），给浏览器端运行时代码用 |
-//! | `{{styles}}` | 样式：要么一段内联的 `<style>`，要么一串 `<link>` |
-//! | `{{scripts}}` | 脚本：要么一段内联的 `<script>`，要么一串 `<script src>` |
-//! | `{{bar}}` | 顶上那一条（**含导航栏**），**连标签一起**；站点名与导航都没有就没有 |
-//! | `{{toc}}` | 侧边目录，**连标签一起**；只给站点模式，单文件页面与无标题的页面都是空 |
-//! | `{{foot}}` | 底下那一条，**连标签一起**；`copyright` 空着就是整段没有 |
-//! | `{{body}}` | 正文（已渲染的 HTML 片段） |
+//! | `{{lang_attr}}` | The `<html lang="…">` segment; empty when no language is provided |
+//! | `{{theme_attr}}` | The theme attribute, e.g. ` data-orionml-theme="dark"`; empty when no theme is pinned (`system` or omitted) |
+//! | `{{title}}` | The contents of `<title>` |
+//! | `{{icons}}` | `<link rel="icon">`; empty when no favicon is configured |
+//! | `{{meta}}` | `<meta name="description">` and `<link rel="canonical">`; **whichever is not configured is omitted** |
+//! | `{{env}}` | The OrionML environment JSON (`<script id="orionml-env">`), for browser-side runtime code |
+//! | `{{styles}}` | Styles: either an inline `<style>` block or a series of `<link>` tags |
+//! | `{{scripts}}` | Scripts: either an inline `<script>` block or a series of `<script src>` tags |
+//! | `{{bar}}` | The top bar (**including navigation**), **with its tags**; absent when there is neither a site name nor navigation |
+//! | `{{toc}}` | The side table of contents, **with its tags**; only in site mode; empty for single-file pages and pages without headings |
+//! | `{{foot}}` | The bottom bar, **with its tags**; the entire block is absent when `copyright` is empty |
+//! | `{{body}}` | The body (rendered HTML fragment) |
 //!
-//! 这张表与 [`template()`] / [`document`] 两处对不对得上，由
-//! `the_template_still_has_the_placeholders_the_filler_fills` 钉着 —— 模板改了名字、
-//! 填的时候却还找旧的那个，那条会先红。
+//! That this table matches [`template()`] / [`document`] is pinned by
+//! `the_template_still_has_the_placeholders_the_filler_fills` — if the template renames a
+//! placeholder while the filler still looks for the old one, that test fails first.
 //!
-//! `{{styles}}` / `{{scripts}}` 里也含用户用 `--css` / `--js` 附的那几份 —— 它们接在
-//! **默认的后面**，所以「改一下」不必重写默认那份。
+//! `{{styles}}` / `{{scripts}}` also include the user-supplied files from `--css` / `--js` —
+//! they are appended **after the defaults**, so "tweaking" does not require rewriting the
+//! default file.
 //!
-//! **模板里不要写注释**：注释会原样进到每一个产物页面里，而注释里若写了这十个名字，
-//! 填的时候它们照样会被替换掉 —— 「文档写在模板里」这条路两头都堵。要写说明就写在
-//! 本文件的模块头（就是上面这张表），那里它是源码的一部分，不会流到产物里。
+//! **Do not write comments in the template**: comments pass through verbatim into every
+//! generated page, and if a comment mentions any of these names, they will still be replaced
+//! during filling — so documenting "inside the template" is blocked at both ends. Put
+//! explanations in this file's module header (the table above), where they are part of the
+//! source and never leak into the output.
 //!
-//! ## 为什么模板不简单化
+//! ## Why the template is not simplified
 //!
-//! 「要不要带占位符的模板」看上去是个人口味题，其实是**排障**问题：外壳写死在代码里，
-//! 「标题转义对不对」「脚本里混进 `</script` 会怎样」这些都只能靠读代码回答。模板摆在那
-//! 儿，页面的骨架就是可以看的。
+//! "Whether the template should have placeholders" looks like a matter of taste, but it is
+//! really a **troubleshooting** question: when the shell is hard-coded, questions like "is
+//! title escaping correct" and "what happens if `</script` slips into a script" can only be
+//! answered by reading code. With the template sitting right there, the page skeleton is
+//! visible.
 
 use crate::support::color::Color;
 
@@ -89,41 +98,44 @@ use chrome::{bar_color_style, bottom_bar, icons, meta, top_bar};
 pub use text::escape;
 use text::fill;
 
-/// 样式与脚本怎么进页面
+/// How styles and scripts enter the page
 #[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub enum Assets {
-    /// **全内联**：一个文件就是整个页面，拷走、发别人、丢进网盘都还是那样。
-    /// `render --full` 走这条；`orionml.css` 与 `page.css` 都进同一个 `<style>`
+    /// **All inline**: one file is the whole page, still the same when copied, shared, or
+    /// dropped into cloud storage. `render --full` takes this path; `orionml.css` and
+    /// `page.css` both go into the same `<style>`
     Inline,
-    /// **外链**：页面指到 `<前缀>/<文件名>`，文件由 [`copy_assets`] 拷到那儿。
-    /// 站点走这条 —— 几十个页面共用一份资源
+    /// **Linked**: the page points to `<prefix>/<filename>`, and [`copy_assets`] copies the
+    /// files there. Sites take this path — dozens of pages share one set of assets
     ///
-    /// 前缀是**相对这一页**算出来的（`../../assets` 那样）—— 为什么要数层数、
-    /// 数错了会怎样（页面光着身子出来，而且不报错），见
-    /// [`crate::project::site::assets_href`]
+    /// The prefix is computed **relative to this page** (like `../../assets`) — why levels
+    /// must be counted and what happens if miscounted (pages appear unstyled and no error is
+    /// reported): see [`crate::project::site::assets_href`]
     Linked(String),
 }
 
-/// mermaid / math / 代码高亮 前端资源的加载方式。
+/// How front-end assets for mermaid / math / code highlighting are loaded.
 ///
-/// `::mermaid` 输出 `<pre class="orionml-mermaid">`，`::math` 输出 `<div class="orionml-math">`，
-/// 代码块产出 `class="language-…"`；它们需要页面里引入 mermaid.js / katex.js /
-/// highlight.js（连同 GitHub 浅深两份主题样式）才能在浏览器里画出来、高亮出来。
+/// `::mermaid` outputs `<pre class="orionml-mermaid">`, `::math` outputs `<div class="orionml-math">`,
+/// and code blocks produce `class="language-…"`; they need mermaid.js / katex.js /
+/// highlight.js (along with the light and dark GitHub theme stylesheets) included in the
+/// page to draw and highlight in the browser.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ExternalScript {
-    /// 从 CDN 引入 `<script src="…">`（默认）
+    /// Load `<script src="…">` from a CDN (the default)
     #[default]
     Cdn,
-    /// 不加载任何 mermaid / math / 代码高亮的脚本与样式，由使用方自己负责
+    /// Load no mermaid / math / code-highlight scripts or styles; the caller is responsible
     None,
 }
 
 impl Assets {
-    /// 外链这一路要引哪几个样式表
+    /// Which stylesheets the linked path should include
     ///
-    /// 只有站点那一路多出 [`SITE_CSS`]：单文件页面里没有「整站」这一层外壳。
-    /// [`Assets::Inline`] 的 `page.css` 由 [`document`] 直接内联，不在这里列。
+    /// Only the site path adds [`SITE_CSS`]: there is no "whole site" shell for single-file
+    /// pages. [`Assets::Inline`]'s `page.css` is inlined directly by [`document`] and is not
+    /// listed here.
     fn css_files(&self) -> Vec<&'static str> {
         match self {
             Assets::Inline => vec![CORE_CSS],
@@ -132,72 +144,78 @@ impl Assets {
     }
 }
 
-/// 站点那几个「顶栏与底栏」的字段 —— **全是单行字符串**。
+/// The site's "top bar and bottom bar" fields — **all single-line strings**.
 ///
-/// 刻意不给 markdown：页首页尾那一层要改版式、重写一遍，比改配置里一行字麻烦得多。
-/// 与 mkdocs 的 `site_name` / `site_description` / `copyright` / `repo_url` 是一回事 ——
-/// 顶栏左边一句、右边一句，底栏一句，都是一句话能说完的东西。
+/// Deliberately not markdown: changing the layout of the header/footer layer would mean
+/// rewriting it, far more hassle than editing one line in the config. Same idea as mkdocs'
+/// `site_name` / `site_description` / `copyright` / `repo_url` — one line on the left of the
+/// top bar, one on the right, one in the bottom bar; all are things you can say in one sentence.
 ///
-/// `nav` 是顶栏下面那一行链接 —— 已经解析好了（显示文字、相对这一页的地址、
-/// 是不是当前页），由 `build` 那边对着站点查好再递过来；`render --full` 给
-/// 默认的空值，于是单文件页面没有导航。
+/// `nav` is the row of links below the top bar — already resolved (display text, address
+/// relative to this page, whether it is the current page) by `build` after checking the site;
+/// `render --full` supplies the default empty value, so single-file pages have no navigation.
 #[derive(Debug, Clone, Default)]
 pub struct Chrome {
-    /// 顶栏左边的站点名。**空的就是没有顶栏**
+    /// The site name on the left of the top bar. **Empty means no top bar**
     pub name: String,
-    /// 站点名**旁边**那个图标的地址（已经带好 `assets/` 前缀与文件名）。
-    /// `None` / 空串就是没有那个 `<img>` —— 顶栏只是少了它，其余一字不变
+    /// The address of the icon **next to** the site name (already prefixed with `assets/` and
+    /// the filename). `None` / empty string means no `<img>` — the top bar just lacks it,
+    /// everything else unchanged
     pub logo: String,
-    /// 顶栏上那句说明。顺带进 `<meta name="description">`
+    /// The description line on the top bar. Also goes into `<meta name="description">`
     pub description: String,
-    /// 顶栏右端那个仓库链接（只给 http/https）
+    /// The repository link at the right end of the top bar (http/https only)
     pub repo_url: String,
-    /// 底栏那句话的**原始文本**。空的就是没有底栏。
+    /// The **raw text** of the bottom bar line. Empty means no bottom bar.
     ///
-    /// 与 `copyright_html` 二选一：有 `copyright_html` 时这条不出场。
+    /// Mutually exclusive with `copyright_html`: when `copyright_html` is present, this one
+    /// does not appear.
     pub copyright: String,
-    /// 底栏那句话经过 orionml 解析后的 HTML 片段。有它时底栏直接输出这段 HTML，
-    /// 于是 `footer` 里可以写 `::note`、`[[内部链接]]`、`**粗体**` 之类的 orionml 语法。
-    /// 没配就没有底栏。
+    /// The bottom bar line parsed by orionml as an HTML fragment. When present, the bottom
+    /// bar outputs this HTML directly, so `footer` can use orionml syntax such as `::note`,
+    /// `[[internal links]]`, `**bold**`, and so on. Absent means no bottom bar.
     pub copyright_html: Option<String>,
-    /// 顶栏那块底的主题色。`None` 就是**不覆盖** —— 默认值在 `orionml.css` 的调色板里，
-    /// 不必每页都带着一份一模一样的
+    /// The theme color for the top bar background. `None` means **no override** — the default
+    /// comes from the `orionml.css` palette, so each page does not need to carry an identical copy
     pub theme_color: Option<Color>,
-    /// 导航栏：顶栏下面那一行链接
+    /// The navigation bar: the row of links below the top bar
     pub nav: Vec<NavLink>,
 }
 
-/// 导航栏里的一项。没有 `children` 时是普通链接；有 `children` 时渲染成
-/// 下拉/多级菜单的标题（`href` 为空），子项递归。
+/// An item in the navigation bar. Without `children` it is a plain link; with `children` it
+/// renders as the title of a dropdown/multi-level menu (`href` empty), with children recursing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NavLink {
-    /// 显示文字
+    /// Display text
     pub label: String,
-    /// 相对**这一页**的地址（`../手册/` 那样）；菜单标题为空
+    /// Address relative to **this page** (like `../manual/`); empty for menu titles
     pub href: String,
-    /// 这一项是不是当前页 —— 只落 `aria-current="page"`，**不改样式**
+    /// Whether this item is the current page — only sets `aria-current="page"`, **changes no
+    /// styling**
     pub active: bool,
-    /// 下拉/多级子项；空表示这一项是叶子链接
+    /// Dropdown/multi-level children; empty means this item is a leaf link
     pub children: Vec<NavLink>,
 }
 
-/// 这一页的绝对地址（`<link rel="canonical">`）。没配 `site_url` 就是 `None`
+/// This page's absolute address (`<link rel="canonical">`). `None` when `site_url` is not configured
 ///
-/// **页面内那些链接一律仍是相对的** —— 相对地址让整站能挂在任意子路径下；
-/// `canonical` 只回答「你在网上是哪一个」那一个问题（给搜索引擎、给分享）。
+/// **All links within the page remain relative** — relative addresses let the whole site live
+/// under any subpath; `canonical` only answers the single question "which page is this on the
+/// web" (for search engines and sharing).
 #[derive(Debug, Clone, Default)]
 pub struct Canonical {
-    /// 站点根的绝对地址，末尾一定有 `/`。`None` 就是没配 `site_url`
+    /// The absolute address of the site root, always ending in `/`. `None` when `site_url` is not configured
     pub root: Option<String>,
-    /// 这一页在站点里的相对路径（`指南/安装/`，首页是空串）
+    /// This page's relative path within the site (`guide/install/`, empty string for the home page)
     pub path: String,
 }
 
 impl Canonical {
-    /// 这一页的完整地址。`None` 表示没配 `site_url`，于是没有那个 `<link>`
+    /// This page's full address. `None` means `site_url` is not configured, so there is no `<link>`
     pub fn url(&self) -> Option<String> {
-        // 空串当没配 —— 与顶栏那几个字段一个规矩。少了这一层，「配了但写空了」
-        // 会产出一条指向 `/` 的 canonical，那是在告诉搜索引擎「全站只有一页」
+        // Empty string counts as not configured — same rule as the top bar fields. Without
+        // this layer, "configured but left blank" would produce a canonical pointing to `/`,
+        // telling search engines "the whole site has only one page"
         let root = self.root.as_deref()?.trim().trim_end_matches('/');
         if root.is_empty() {
             return None;
@@ -206,56 +224,62 @@ impl Canonical {
     }
 }
 
-/// 一个页面要填进模板的那几样
+/// The pieces that fill a page into the template
 #[derive(Debug)]
 pub struct Page<'a> {
-    /// `<title>` 的内容
+    /// The contents of `<title>`
     pub title: &'a str,
-    /// `<html lang>`。`None` 就不写这条属性 —— 不提供就不提供。
+    /// `<html lang>`. `None` omits this attribute — not provided, not written.
     pub lang: Option<&'a str>,
-    /// 主题：`Some("light" | "dark")` 时设 `data-orionml-theme`，`::theme` 那两节由它挑。
-    /// `Some("system")` 与 `None` **一样**，都是跟随系统 —— 于是属性不落
+    /// Theme: `Some("light" | "dark")` sets `data-orionml-theme`, which selects the `::theme`
+    /// sections. `Some("system")` and `None` are **the same** — both follow the system — so the
+    /// attribute is omitted
     pub theme: Option<&'a str>,
-    /// 顶栏与底栏那几个字段。`render --full` 那条路给默认的一份（全空，于是两样都不出）
+    /// The top bar and bottom bar fields. The `render --full` path supplies the default
+    /// (all empty, so neither appears)
     pub chrome: Chrome,
-    /// `<link rel="canonical">` 那个绝对地址。`render --full` 给默认的一份（于是没有那个 `<link>`）
+    /// The absolute address for `<link rel="canonical">`. `render --full` supplies the default
+    /// (so there is no `<link>`)
     pub canonical: Canonical,
-    /// 标签页上那个小图标的地址（已经带好 `assets/` 前缀与文件名）。
-    /// `None` 就没有那个 `<link>`，浏览器自己画一个
+    /// The address of the small tab icon (already prefixed with `assets/` and the filename).
+    /// `None` means no `<link>`; the browser draws one itself
     pub favicon: Option<&'a str>,
-    /// 正文（已渲染的 HTML 片段）
+    /// The body (rendered HTML fragment)
     pub body: &'a str,
-    /// 侧边目录的 HTML（**连标签一起**）。站点模式由 `build` 从正文标题里生成；
-    /// `render --full` 给空串，于是单文件页面不带侧边栏
+    /// The side table of contents HTML (**with its tags**). In site mode, `build` generates it
+    /// from the body headings; `render --full` passes an empty string, so single-file pages
+    /// have no sidebar
     pub toc: &'a str,
-    /// `--css` / `extra_css` 附的那些，接在默认的**后面**
+    /// The files from `--css` / `extra_css`, appended **after** the defaults
     pub extra_css: &'a [String],
-    /// `--js` / `extra_js` 附的那些，接在默认的**后面**
+    /// The files from `--js` / `extra_js`, appended **after** the defaults
     pub extra_js: &'a [String],
-    /// 资源怎么进页面
+    /// How assets enter the page
     pub assets: Assets,
-    /// mermaid / math / 代码高亮 前端资源的加载方式
+    /// How front-end assets for mermaid / math / code highlighting are loaded
     pub external_script: ExternalScript,
-    /// 正文实际用到的前端特性；由库在渲染时记下，页面外壳不再数 HTML 类名
+    /// The front-end features actually used by the body; recorded by the library during
+    /// rendering so the page shell no longer counts HTML class names
     pub features: orionml::Features,
-    /// OrionML 环境快照的 JSON（写进 `<script id="orionml-env">`）
+    /// The JSON of the OrionML environment snapshot (written into `<script id="orionml-env">`)
     pub env_json: &'a str,
 }
 
-/// 按编译期模板填出一个整页（测试与单文件渲染的默认路径）。
+/// Fill a full page from the compile-time template (the default path for tests and single-file rendering).
 #[allow(dead_code)]
 pub fn document(page: &Page) -> String {
     document_with_template(page, template())
 }
 
-/// 按给定的站点模板填出一个整页。
+/// Fill a full page from the given site template.
 ///
-/// `template` 是项目根 `template.html`（或 `--builtin` 时的内建版本）；
-/// `document` 保留给单文件渲染和不关心站点定制的测试。
+/// `template` is the project root's `template.html` (or the built-in version with `--builtin`);
+/// `document` is kept for single-file rendering and tests that do not care about site customization.
 pub fn document_with_template(page: &Page, template: &str) -> String {
     let styles = match &page.assets {
-        // 内联的那一份**不含**站点外壳：单文件页面里没有顶栏、没有那一列。
-        // `page.css` 只在这条路进来，负责浏览器 reset 与 1080px 正文列。
+        // The inline set **does not include** the site shell: single-file pages have no top bar
+        // and no such column. `page.css` comes in only on this path, providing the browser
+        // reset and the 1080px body column.
         Assets::Inline => {
             let css = format!("{}\n{}", default_css(), default_page_css());
             format!("<style>\n{}\n</style>", close_tag(&css, "style"))
@@ -268,10 +292,10 @@ pub fn document_with_template(page: &Page, template: &str) -> String {
             .collect::<Vec<_>>()
             .join("\n"),
     };
-    // 有没有高亮要引：以库里记下的渲染特性为准。JS 与它的主题样式同进同出，
-    // 判一次，两处都用。
+    // Whether highlighting needs assets: decided by the rendering features recorded in the
+    // library. The JS and its theme styles move together; decide once and use it in both places.
     let highlight_on = page.external_script == ExternalScript::Cdn && page.features.highlight;
-    // 数学公式同理：JS 排版 + KaTeX 自己的样式表，缺一不可。
+    // Same for math: JS typesetting + KaTeX's own stylesheet, both are required.
     let math_on = page.external_script == ExternalScript::Cdn && page.features.math;
     let katex_css = if math_on {
         vec![format!(
@@ -280,8 +304,9 @@ pub fn document_with_template(page: &Page, template: &str) -> String {
     } else {
         Vec::new()
     };
-    // highlight.js 的浅深两份主题。位置与主题色那几层同一档：在默认样式之后、
-    // 用户附的样式之前 —— `--css` 里自带的配色仍然是最后说话的那个。
+    // The light and dark highlight.js themes. Same position as the theme-color layers: after
+    // the default styles and before user-supplied styles — colors in `--css` still have the
+    // final say.
     let hljs_themes = if highlight_on {
         vec![
             format!(
@@ -298,8 +323,9 @@ pub fn document_with_template(page: &Page, template: &str) -> String {
     };
     let styles = join_blocks(styles, katex_css);
     let styles = join_blocks(styles, hljs_themes);
-    // 主题色那几层覆盖摆在默认样式**之后**、用户附的样式**之前**：它要盖掉
-    // `orionml.css` 调色板里的默认值，而用户 `extra_css` 仍是最后说话的那个
+    // The theme-color override layers go **after** the default styles and **before**
+    // user-supplied styles: they must override the defaults in the `orionml.css` palette,
+    // while user `extra_css` still has the final say
     let styles = join_blocks(styles, vec![bar_color_style(page.chrome.theme_color)]);
     let styles = join_blocks(styles, inline_blocks(page.extra_css, "style"));
 
@@ -311,9 +337,10 @@ pub fn document_with_template(page: &Page, template: &str) -> String {
         ),
         Assets::Linked(prefix) => script_tag(prefix, SCRIPT_FILE),
     };
-    // mermaid / math / highlight.js 前端脚本：页面里若用了对应的东西，
-    // 需要把对应的 JS 引进来才能在浏览器里渲染。代码块在不在，上方的
-    // `highlight_on` 已经判过 —— JS 与那两份主题样式同进同出。
+    // mermaid / math / highlight.js front-end scripts: if the page uses the corresponding
+    // feature, the matching JS must be included to render in the browser. Whether there are
+    // code blocks was already checked above by `highlight_on` — the JS and the two theme
+    // stylesheets move together.
     let mut diagram_scripts = String::new();
     if page.external_script == ExternalScript::Cdn {
         if page.features.mermaid {
@@ -341,11 +368,13 @@ pub fn document_with_template(page: &Page, template: &str) -> String {
     let scripts = join_blocks(scripts, vec![diagram_scripts]);
     let scripts = join_blocks(scripts, inline_blocks(page.extra_js, "script"));
 
-    // 只认 `light` / `dark` 两个值。`system` 与**不写**是一回事：属性不落，
-    // `orionml.css` 里那条 `prefers-color-scheme` 就是它，深浅色当场跟系统走。
+    // Accept only `light` / `dark`. `system` and **omitting it** are the same: the attribute is
+    // not written, and the `prefers-color-scheme` rule in `orionml.css` takes over, with light
+    // and dark following the system immediately.
     //
-    // 白名单之外的字符串连 `<html>` 都碰不到 —— 于是这里没有「转义得对不对」这回事，
-    // 配置写错也轮不到这一层来兜（`Config::check` 与 clap 的 value_parser 先就报了）
+    // Strings outside the whitelist never touch `<html>` — so there is no "is escaping
+    // correct" concern here, and a misconfigured value is not this layer's job to catch
+    // (`Config::check` and clap's value_parser report it first)
     let theme_attr = match page.theme {
         Some(theme) if matches!(theme, "light" | "dark") => {
             format!(" data-orionml-theme=\"{theme}\"")
@@ -353,14 +382,15 @@ pub fn document_with_template(page: &Page, template: &str) -> String {
         _ => String::new(),
     };
 
-    // 不提供语言就**不写**这条属性（空串也一样）—— 与配置里「不填写就不提供」一致
+    // If no language is provided, **do not write** this attribute (same for an empty string) — consistent with "leave it blank to not provide it" in the config
     let lang_attr = match page.lang.map(str::trim).filter(|lang| !lang.is_empty()) {
         Some(lang) => format!(" lang=\"{}\"", escape(lang)),
         None => String::new(),
     };
 
-    // 侧边目录只在站点那一路出场：单文件页面没有「整站」这一层，也就没有
-    // 侧边栏的位置。判据仍然是资源怎么进页面，而不是调用方记不记得传空串。
+    // The side table of contents appears only on the site path: single-file pages have no
+    // "whole site" layer and thus no place for a sidebar. The criterion is still how assets
+    // enter the page, not whether the caller remembered to pass an empty string.
     let toc = match page.assets {
         Assets::Inline => "",
         Assets::Linked(_) => page.toc,
@@ -392,7 +422,7 @@ pub fn document_with_template(page: &Page, template: &str) -> String {
             ),
             ("toc", toc),
             ("foot", &bottom_bar(&page.chrome)),
-            // 正文排最后：它是 HTML，不该被当成还能填占位符的模板
+            // The body comes last: it is HTML and should not be treated as a template whose placeholders can still be filled
             ("body", page.body),
         ],
     )

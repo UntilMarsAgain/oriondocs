@@ -1,14 +1,16 @@
-//! `oriondocs repair` —— 恢复内建的站点模板与前端资源。
+//! `oriondocs repair` — restore the built-in site template and frontend assets.
 //!
-//! 站点把 `template.html` 与 `assets/` 里的三份文件当成可编辑的源码。
-//! 改坏了、删了、想回到出厂状态时，用这条命令：
+//! The site treats `template.html` and the three files under `assets/` as editable
+//! source. Use this command when you've broken them, deleted them, or want to return
+//! to factory settings:
 //!
-//! - `template.html` 回到项目根；
-//! - `assets/orionml.css`、`assets/site.css`、`assets/orionml.js` 回到 `assets/`；
-//! - 原来存在的文件先改名成 `.bak`（已有 `.bak` 就用 `.bak.1`、`.bak.2`……），
-//!   不直接覆盖。
+//! - `template.html` returns to the project root;
+//! - `assets/orionml.css`, `assets/site.css`, and `assets/orionml.js` return to `assets/`;
+//! - files that already exist are first renamed to `.bak` (if `.bak` already exists,
+//!   use `.bak.1`, `.bak.2`, ...), never overwritten directly.
 //!
-//! 这是恢复内建文件，不是切换到内建模式；内建模式由 `build --builtin` 负责。
+//! This restores the built-in files; it does not switch to built-in mode. Built-in
+//! mode is handled by `build --builtin`.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -82,7 +84,8 @@ fn restore(
     Ok(())
 }
 
-/// `.bak`，已存在就 `.bak.1`、`.bak.2`…… —— 不覆盖上一次的备份。
+/// `.bak`, or `.bak.1`, `.bak.2`, ... if it already exists — never overwrite the
+/// previous backup.
 fn backup_path(path: &Path) -> Result<PathBuf, String> {
     let mut candidate = OsString::from(path.as_os_str());
     candidate.push(".bak");

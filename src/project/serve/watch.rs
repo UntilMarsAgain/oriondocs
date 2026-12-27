@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime};
 use crate::project::{Project, config, under};
 use crate::server::http;
 
-/// 要盯着的那几条路径
+/// The paths to watch
 pub(super) fn watched(project: &Project) -> Vec<PathBuf> {
     let mut paths = vec![
         project.pages_dir(),
@@ -24,7 +24,8 @@ pub(super) fn watched(project: &Project) -> Vec<PathBuf> {
     paths
 }
 
-/// 盯着几条路径：手上一张「文件 → 大小与改动时间」的照，和刚扫的那张比
+/// Watches several paths: keeps a snapshot of "file → size and modification time" and compares
+/// it with a freshly scanned one
 pub(super) struct Watch {
     paths: Vec<PathBuf>,
     seen: BTreeMap<PathBuf, (u64, SystemTime)>,
@@ -36,10 +37,11 @@ impl Watch {
         Watch { paths, seen }
     }
 
-    /// 等一次改动（没等到就等满 `limit`）。
+    /// Wait for a change (or for the full `limit` if none arrives).
     ///
-    /// 这一层**只看不动**那张照 —— 动了的话 `diff` 就说不出「改了什么」。
-    /// 分片睡而不是一次睡到底：`Ctrl-C` 是默认的退出方式，而睡死了别的线程也喊不动它
+    /// This layer **only looks and never mutates** the snapshot — mutating it would leave `diff`
+    /// unable to report "what changed". Sleeps in slices instead of one long sleep: `Ctrl-C` is
+    /// the default way to exit, and a deep sleep cannot be woken by another thread
     pub(super) fn wait(&self, limit: Duration) {
         let step = Duration::from_millis(50);
         let mut waited = Duration::ZERO;
@@ -52,16 +54,20 @@ impl Watch {
         }
     }
 
-    /// 等它**稳下来**：从现在起连着 `limit` 毫秒没有新变化，才返回。
+    /// Wait for it to **settle**: return only after `limit` milliseconds pass with no new changes.
     ///
-    /// 与 [`Watch::wait`] 比的不是同一张照：`wait` 问的是「与上次收下的那份还一样吗」，
-    /// 而改动已经发生了，回不去 —— 拿它当判据会变成「看见改动立刻返回」，防抖就没了。
-    /// 这里比的是**上一眼**：连着几眼都一样，才算写完了。
+    /// This does not compare against the same snapshot as [`Watch::wait`]: `wait` asks "is it
+    /// still the same as what was last accepted", but a change has already happened and cannot be
+    /// undone — using that as the criterion would make it "return as soon as a change is seen",
+    /// defeating debouncing. Here we compare against **the previous look**: only when several looks
+    /// in a row are identical has writing finished.
     ///
-    /// 也不能一直等下去：真有人（或某个进程）一直在写，得有个头 —— 等满
-    /// `limit × 4` 还不稳就先出，下一轮眼睛还盯着。返回值说这一次是不是真等稳了。
+    /// It also cannot wait forever: if someone (or some process) really keeps writing, there must
+    /// be a limit — if it is still not settled after `limit × 4`, build anyway and keep watching
+    /// next round. The return value says whether this run actually waited until it settled.
     ///
-    /// **只看不动 `seen`**：照还得留给 [`Watch::diff`] 去收，它要拿旧照比出「改了哪些」
+    /// **Only looks and never mutates `seen`**: the snapshot must be left for [`Watch::diff`] to
+    /// collect, since it compares against the old snapshot to determine "what changed"
     pub(super) fn settle(&self, limit: Duration) -> bool {
         let step = Duration::from_millis(50);
         let cap = limit.saturating_mul(4);
@@ -85,13 +91,14 @@ impl Watch {
                 quiet = Duration::ZERO;
             }
         }
-        // 等到超时还没稳：不赖在这儿了，先出，下一轮再看
+        // Still not settled at timeout: don't stay stuck here; build now and look again next round
         false
     }
 
-    /// 扫一遍，把这一轮照收下，返回改了 / 增了 / 删了的那几个
+    /// Scan once, accept this round's snapshot, and return the changed / added / removed paths
     ///
-    /// **删掉的也要算一次改动**：少了一页是改动，而只比「现在有的」是发现不了它的
+    /// **Deletions count as changes too**: a missing page is a change, and comparing only "what
+    /// currently exists" cannot detect it
     pub(super) fn diff(&mut self) -> Option<Vec<PathBuf>> {
         let now = http::collect(&self.paths);
         let mut changed: Vec<PathBuf> = now

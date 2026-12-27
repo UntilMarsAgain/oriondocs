@@ -1,17 +1,19 @@
-// oriondocs —— 基于 OrionML 的静态站点生成器
+// oriondocs — a static site generator built on OrionML
 //
-// 输出默认是**片段**（像 `cmark` 那样）：那段 HTML 往哪去、外面套什么样式，是调用方的
-// 事。`render --full` 才输出一个完整文档（内嵌本包那份默认样式表）。
+// Output defaults to a **fragment** (like `cmark`): where that HTML goes and what
+// styles wrap it are the caller's concern. `render --full` outputs a complete
+// document (embedding this package's default stylesheet).
 
-// 这些模块只属于这个二进制，库那边一概不知道它们存在 —— 所以它们住在 `oriondocs`
-// 这个包里，并且对 `orionml::` 不可见（`pub(crate)`）。
+// These modules belong only to this binary; the library knows nothing about them
+// — so they live in the `oriondocs` package and are invisible to `orionml::`
+// (`pub(crate)`).
 //
-// 按职责分组：
-// - `cli`：参数定义；
-// - `render`：页面外壳；
-// - `project`：项目、整站构建与预览命令；
-// - `server`：预览用的 HTTP/SSE；
-// - `support`：颜色、输入上限、日志、地址编解码。
+// Grouped by responsibility:
+// - `cli`: argument definitions;
+// - `render`: page shell;
+// - `project`: project, site build, and preview commands;
+// - `server`: HTTP/SSE for preview;
+// - `support`: color, input limits, logging, and URL encoding/decoding.
 #![forbid(unsafe_code)]
 mod cli;
 mod project;
@@ -28,10 +30,11 @@ use clap::Parser;
 use tracing::{debug, error};
 
 fn main() -> ExitCode {
-    // clap 自己处理 `--help` / `--version` / 用法错误（后者走退出码 2，
-    // 与「跑起来了但失败」的 1 区分开 —— cmark 也是这么分的）
+    // clap handles `--help` / `--version` / usage errors itself (the latter exit
+    // with code 2, distinct from 1 for "ran but failed" — cmark makes the same
+    // distinction)
     let cli = match Cli::try_parse() {
-        // 注意这里**什么都不往 stdout 打**：stdout 是产物要去的地方
+        // Note that nothing is written to stdout here: stdout is where output goes
         Ok(cli) => cli,
         Err(err) => {
             let _ = err.print();
@@ -46,25 +49,32 @@ fn main() -> ExitCode {
         }
     };
 
-    // 订阅器在解析之后才装：否则连「这组参数是不是错的」都还没定，就已经打了一堆日志
+    // Install the subscriber only after parsing: otherwise a pile of logs would
+    // already be emitted before even knowing whether the arguments are valid
     install(cli.debug);
     debug!(command = ?cli.command, "命令");
 
-    // `-C, --dir`：先把进程站到那儿 —— 从这一刻起**一切相对路径**（往上找 oriondocs.toml
-    // 的起点、`render` 的输入与附件、`init` 不给目录时的「当前目录」）都从它算，
-    // 于是下面每个子命令一行都不用改。
+    // `-C, --dir`: move the process there first — from this point on **every
+    // relative path** (the starting point for searching upward for
+    // oriondocs.toml, `render` inputs and attachments, and the "current
+    // directory" when `init` is given none) is resolved from it, so none of the
+    // subcommands below needs a single line changed.
     //
-    // **只在这里切一次**，且切在解析之后、分发之前：各命令自己不碰进程当前目录 ——
-    // 测试是并发的，函数里动它会互相串味（这条规矩见 `new_page::create` 的文档）
+    // **Switch only once, here**, after parsing and before dispatch: commands do
+    // not touch the process working directory themselves — tests run
+    // concurrently, and mutating it inside a function would leak across them
+    // (see the documentation on `new_page::create` for this rule)
     if let Some(dir) = &cli.workdir
         && let Err(error) = std::env::set_current_dir(dir)
     {
-        // 1（跑起来了但失败），不是 2：参数是合法的，是那个目录进不去
+        // 1 (ran but failed), not 2: the arguments are valid, but the directory
+        // cannot be entered
         error!("{NAME}: -C 进不去 {}：{error}", dir.display());
         return ExitCode::FAILURE;
     }
 
-    // 每个子命令自己决定「成功」是什么形状，返回一句**给人看的**失败原因
+    // Each subcommand decides what "success" looks like for itself and returns
+    // a **human-readable** failure reason
     let outcome = match &cli.command {
         Command::Init(options) => project::init::run(options),
         Command::New(options) => project::new_page::run(options),
