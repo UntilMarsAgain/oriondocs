@@ -303,7 +303,7 @@ fn a_built_page_carries_its_sidebar_and_a_plain_page_has_none() {
     assert!(page.contains(r##"href="#安装""##), "{page}");
     assert!(page.contains(r##"href="#细节""##), "{page}");
     assert!(
-        page.contains(r#"<summary class="orionml-toc__summary">本页目录</summary>"#),
+        page.contains(r#"<summary class="orionml-toc__summary">On this page</summary>"#),
         "{page}"
     );
     // The TOC comes before the body (its column is on the left on wide screens)

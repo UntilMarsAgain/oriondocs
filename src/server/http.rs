@@ -219,11 +219,11 @@ async fn static_files(State(state): State<AppState>, request: Request) -> Respon
 fn not_found() -> Response {
     const BODY: &str = "<!DOCTYPE html>\n\
         <meta charset=\"utf-8\">\n\
-        <title>没有这一页</title>\n\
+        <title>Page not found</title>\n\
         <style>body{font:16px/1.7 system-ui,sans-serif;margin:4rem auto;max-width:32rem;padding:0 1rem}\n\
         a{color:#2f6fd0}</style>\n\
-        <h1>没有这一页</h1>\n\
-        <p>地址不对，或者那一页还没建。<a href=\"/\">回站点根</a></p>\n";
+        <h1>Page not found</h1>\n\
+        <p>The address is wrong, or this page has not been built yet. <a href=\"/\">Back to the site home</a></p>\n";
     let mut response = (
         StatusCode::NOT_FOUND,
         [(CONTENT_TYPE, "text/html; charset=utf-8")],

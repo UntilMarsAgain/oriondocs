@@ -216,7 +216,10 @@ fn only_the_system_theme_gets_a_toggle() {
         "{system}"
     );
     assert!(system.contains("data-orionml-theme-toggle"), "{system}");
-    assert!(system.contains("aria-label=\"切换深浅色主题\""), "{system}");
+    assert!(
+        system.contains("aria-label=\"Toggle light/dark theme\""),
+        "{system}"
+    );
     assert!(
         !html_tag(&system).contains("data-orionml-theme="),
         "{system}"
@@ -555,7 +558,7 @@ fn the_nav_bar_renders_dropdowns_and_nested_menus() {
         ..site_page("x")
     });
     assert!(
-        html.contains("<nav class=\"orionml-nav\" aria-label=\"主导航\">"),
+        html.contains("<nav class=\"orionml-nav\" aria-label=\"Main navigation\">"),
         "{html}"
     );
     assert!(

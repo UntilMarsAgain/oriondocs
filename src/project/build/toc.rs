@@ -51,13 +51,13 @@ pub(super) fn sidebar(outline: &[Heading]) -> String {
     // CSS switches both at the same breakpoint, so they work at either width without JS.
     format!(
         "<aside class=\"orionml-toc orionml-toc--wide\">\n\
-         <nav class=\"orionml-toc__nav\" aria-label=\"本页目录\">\n\
+         <nav class=\"orionml-toc__nav\" aria-label=\"On this page\">\n\
          {list}\n\
          </nav>\n\
          </aside>\n\
          <details class=\"orionml-toc orionml-toc--narrow\">\n\
-         <summary class=\"orionml-toc__summary\">本页目录</summary>\n\
-         <nav class=\"orionml-toc__nav\" aria-label=\"本页目录\">\n\
+         <summary class=\"orionml-toc__summary\">On this page</summary>\n\
+         <nav class=\"orionml-toc__nav\" aria-label=\"On this page\">\n\
          {list}\n\
          </nav>\n\
          </details>"
@@ -126,7 +126,7 @@ mod tests {
             "{html}"
         );
         assert!(
-            html.contains(r#"<summary class="orionml-toc__summary">本页目录</summary>"#),
+            html.contains(r#"<summary class="orionml-toc__summary">On this page</summary>"#),
             "{html}"
         );
         // Each level has its own class (indentation relies on it)

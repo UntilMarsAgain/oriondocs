@@ -122,7 +122,7 @@ pub(super) fn top_bar(chrome: &Chrome, theme_system: bool) -> String {
         // Repository link: only http/https protocols are accepted — a `javascript:` in the config could execute code on click
         if let Some(url) = web_url(chrome.repo_url.trim()) {
             actions.push_str(&format!(
-                "<a class=\"orionml-bar__repo\" href=\"{}\" rel=\"noopener\">仓库</a>",
+                "<a class=\"orionml-bar__repo\" href=\"{}\" rel=\"noopener\">Repo</a>",
                 escape(url)
             ));
         }
@@ -159,7 +159,7 @@ pub(super) fn top_bar(chrome: &Chrome, theme_system: bool) -> String {
 /// click logic lives in `orionml.js`, so without scripts it at least does not pretend to toggle.
 fn theme_toggle() -> &'static str {
     "<button class=\"orionml-theme-toggle\" type=\"button\" data-orionml-theme-toggle \
-     aria-label=\"切换深浅色主题\" title=\"切换深浅色主题\">\
+     aria-label=\"Toggle light/dark theme\" title=\"Toggle light/dark theme\">\
      <span class=\"orionml-theme-toggle__sun\" aria-hidden=\"true\"></span>\
      <span class=\"orionml-theme-toggle__moon\" aria-hidden=\"true\"></span>\
      </button>"
@@ -184,7 +184,7 @@ pub(super) fn nav_bar(chrome: &Chrome) -> String {
         nav_item(item, &mut items);
     }
     format!(
-        "<nav class=\"orionml-nav\" aria-label=\"主导航\">\n<div class=\"orionml-nav__inner\">\n<ul class=\"orionml-nav__list\">\n{items}</ul>\n</div>\n</nav>"
+        "<nav class=\"orionml-nav\" aria-label=\"Main navigation\">\n<div class=\"orionml-nav__inner\">\n<ul class=\"orionml-nav__list\">\n{items}</ul>\n</div>\n</nav>"
     )
 }
 

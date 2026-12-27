@@ -183,7 +183,7 @@ fn nav_link(item: &ResolvedNav, from: &str, home: &str) -> NavLink {
                 .as_deref()
                 .map(str::trim)
                 .filter(|text| !text.is_empty())
-                .unwrap_or("概述")
+                .unwrap_or("Overview")
                 .to_string();
             children.insert(
                 0,
@@ -220,7 +220,7 @@ pub(super) fn toc_body(site: &Site, site_name: &str, toc_key: &str) -> String {
         let label = if page.key == site.home() {
             let name = site_name.trim();
             if name.is_empty() {
-                "首页".to_string()
+                "Home".to_string()
             } else {
                 name.to_string()
             }
