@@ -171,6 +171,50 @@ fn a_page_links_to_another_one_and_a_missing_one_stays_red() {
     assert!(report.contains("根本没有这一页"), "{report}");
 }
 
+/// Cross-site links configured in `[interwiki]` resolve without red-link reports and carry
+/// the green interwiki class (not the external-link arrow class)
+#[test]
+fn interwiki_links_resolve_to_configured_sites() {
+    let dir = empty_dir();
+    let root = init(dir.path());
+    let config = root.join("oriondocs.toml");
+    let mut text = std::fs::read_to_string(&config).expect("读得动");
+    text.push_str("\n[interwiki]\nwikipedia = \"https://en.wikipedia.org/wiki/$1\"\n");
+    std::fs::write(&config, text).expect("写得下");
+    std::fs::write(
+        root.join("pages/甲.orionml"),
+        "# 甲\n\n看 [[wikipedia:Rust]] 与 [[wikipedia:Rust|Rust language]]。\n",
+    )
+    .expect("写得下");
+
+    let out = orionml(&root, &["build"]);
+    assert!(out.status.success(), "build 失败：{}", stderr_of(&out));
+    let html = std::fs::read_to_string(root.join("build/甲/index.html")).expect("读得动");
+    assert!(
+        html.contains(
+            r#"<a class="orionml-wikilink orionml-wikilink--interwiki" data-orionml-doc="wikipedia:Rust" href="https://en.wikipedia.org/wiki/Rust" data-orionml-interwiki="wikipedia" rel="noopener">"#
+        ),
+        "跨站链接属性不对：{html}"
+    );
+    assert!(
+        html.contains(">Rust language</a>"),
+        "跨站链接显示文字不对：{html}"
+    );
+    assert!(
+        !html.contains("orionml-wikilink--missing"),
+        "跨站链接不该是红链：{html}"
+    );
+    assert!(
+        !html.contains("orionml-external"),
+        "跨站链接不该带外链箭头类：{html}"
+    );
+    let css = std::fs::read_to_string(root.join("build/assets/site.css")).expect("读得动");
+    assert!(
+        css.contains("orionml-wikilink--interwiki") && css.contains("--orionml-interwiki"),
+        "缺少跨站链接绿色样式"
+    );
+}
+
 /// The `.nojekyll` in the output is required: without it GitHub Pages runs Jekyll, and Jekyll **silently drops**
 /// directories starting with `_` — pages under `pages/_drafts/` are generated but 404 after pushing, **with no error**.
 #[test]

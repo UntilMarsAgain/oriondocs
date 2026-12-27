@@ -12,7 +12,7 @@
 //! - **Optional**: `site_description`, `lang`, `base_url`, `repo_url`, `favicon`, `logo`, `footer`, `override_dir`;
 //!   omitting them or writing an empty string both mean "not provided", and their respective features are off;
 //! - **With defaults**: `theme` defaults to `system`, `theme_color` defaults to `#2f6fd0`,
-//!   `max_template_depth` defaults to 64;
+//!   `max_template_depth` defaults to 64, `interwiki` defaults to an empty table;
 //! - **No-op**: `extra_css`, `extra_js`, `nav`, `toc`; when omitted they are empty / not generated.
 
 use std::collections::BTreeMap;
@@ -142,6 +142,13 @@ pub struct Config {
     /// it lists every page on the site and automatically adds a button at the end of the navigation bar linking to it.
     /// If omitted, it is not generated.
     pub toc: Option<String>,
+
+    /// Cross-site link namespaces (`[interwiki]` table): `[[namespace:NAME]]` resolves to
+    /// the configured URL template. If the template contains `$1`, every occurrence is
+    /// replaced with `NAME`; otherwise `NAME` is appended to the URL. Namespace matching is
+    /// case-insensitive; the reserved namespace `template` is not allowed.
+    #[serde(default)]
+    pub interwiki: BTreeMap<String, String>,
 }
 
 /// An entry in the navigation bar. Three forms:
@@ -214,6 +221,7 @@ impl Default for Config {
             extra_js: Vec::new(),
             nav: Vec::new(),
             toc: None,
+            interwiki: BTreeMap::new(),
         }
     }
 }
@@ -400,6 +408,7 @@ impl Config {
         // Every navigation entry must be understandable: empty text, an empty page, or neither page nor children
         // would all be swallowed by navigation rendering; the error belongs here rather than after the site is missing an item
         check_nav(&self.nav)?;
+        check_interwiki(&self.interwiki)?;
         // The table-of-contents key also becomes an output path; report it here, not halfway through build
         if let Some(toc) = self
             .toc
@@ -411,6 +420,55 @@ impl Config {
         }
         Ok(())
     }
+}
+
+/// Validate the `[interwiki]` table: each namespace is a non-empty prefix without colons or
+/// whitespace (the reserved `template` namespace is rejected), and each URL is an absolute
+/// http/https template.
+fn check_interwiki(interwiki: &BTreeMap<String, String>) -> Result<(), String> {
+    let mut seen: BTreeMap<String, &str> = BTreeMap::new();
+    for (namespace, template) in interwiki {
+        let trimmed = namespace.trim();
+        if trimmed.is_empty() {
+            return Err("interwiki 的命名空间不能为空".to_string());
+        }
+        if trimmed != namespace {
+            return Err(format!("interwiki 的命名空间前后不能有空白：{namespace:?}"));
+        }
+        if trimmed.contains(':')
+            || trimmed.chars().any(char::is_whitespace)
+            || trimmed.chars().any(char::is_control)
+        {
+            return Err(format!(
+                "interwiki 的命名空间「{namespace}」不能包含冒号、空白或控制字符"
+            ));
+        }
+        if trimmed.eq_ignore_ascii_case("template") {
+            return Err("interwiki 不能使用保留命名空间 template".to_string());
+        }
+        let lower = trimmed.to_lowercase();
+        if let Some(previous) = seen.insert(lower, trimmed) {
+            return Err(format!(
+                "interwiki 的命名空间重复（不区分大小写）：{previous} 与 {trimmed}"
+            ));
+        }
+        let url = template.trim();
+        if url.is_empty() {
+            return Err(format!("interwiki 的「{namespace}」地址不能为空"));
+        }
+        let lower_url = url.to_ascii_lowercase();
+        if !lower_url.starts_with("http://") && !lower_url.starts_with("https://") {
+            return Err(format!(
+                "interwiki 的「{namespace}」地址要以 http:// 或 https:// 开头，写成了「{url}」"
+            ));
+        }
+        if url.chars().any(|ch| ch.is_whitespace() || ch.is_control()) {
+            return Err(format!(
+                "interwiki 的「{namespace}」地址里不能有空白或控制字符"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Recursively validate `nav`: the legacy form only checks "one entry, neither side empty"; the new form also checks menu structure.
@@ -500,6 +558,49 @@ mod tests {
         assert_eq!(config.lang.as_deref(), Some("en"));
         assert_eq!(config.footer.as_deref(), Some("Footer text goes here"));
         assert_eq!(config.toc.as_deref(), Some("All Pages"));
+        assert!(config.interwiki.is_empty());
+    }
+
+    /// The `[interwiki]` table maps namespaces to http/https URL templates and rejects bad prefixes/URLs
+    #[test]
+    fn interwiki_table_parses_and_is_validated() {
+        let base = "site_name = \"A\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\n";
+        let config: Config = toml::from_str(&format!(
+            "{base}\n[interwiki]\nwikipedia = \"https://en.wikipedia.org/wiki/$1\"\n"
+        ))
+        .expect("该解析得动");
+        assert_eq!(
+            config.interwiki.get("wikipedia").map(String::as_str),
+            Some("https://en.wikipedia.org/wiki/$1")
+        );
+        config.check().expect("合法的跨站链接表该通过");
+
+        for (namespace, url) in [
+            ("", "https://example.com/$1"),
+            ("template", "https://example.com/$1"),
+            ("bad name", "https://example.com/$1"),
+            ("a:b", "https://example.com/$1"),
+            ("w", "ftp://example.com/$1"),
+            ("w", "javascript:alert(1)"),
+            ("w", "https://example.com/a b"),
+        ] {
+            let mut config: Config = toml::from_str(base).expect("能解析");
+            config
+                .interwiki
+                .insert(namespace.to_string(), url.to_string());
+            let error = config.check().expect_err("坏的跨站链接项该被拒绝");
+            assert!(error.contains("interwiki"), "{error}");
+        }
+
+        let mut config: Config = toml::from_str(base).expect("能解析");
+        config
+            .interwiki
+            .insert("W".to_string(), "https://a/$1".to_string());
+        config
+            .interwiki
+            .insert("w".to_string(), "https://b/$1".to_string());
+        let error = config.check().expect_err("大小写重复该被拒绝");
+        assert!(error.contains("重复"), "{error}");
     }
 
     /// Template nesting limit defaults to 64; writing 0 is a config error, not "unlimited"

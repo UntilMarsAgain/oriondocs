@@ -31,3 +31,14 @@ oriondocs serve
 - Template pages live under `templates/` and are invoked with `::name`.
 - Internal links use `[[page]]` or `[[path|label]]` and resolve to relative URLs at build time; missing targets are reported as red links.
 - Configure the site name, navigation, theme, footer, table-of-contents page, and extra styles/scripts in `oriondocs.toml`.
+
+## Cross-site Links
+
+Configure cross-site namespaces in the `[interwiki]` table and link to them with `[[namespace:NAME]]`:
+
+```toml
+[interwiki]
+wikipedia = "https://en.wikipedia.org/wiki/$1"
+```
+
+`$1` is replaced with the page name; if the template has no `$1`, the name is appended to the URL.

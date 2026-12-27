@@ -50,7 +50,8 @@ pub(super) fn render_page(
     assets_prefix: &str,
 ) -> Result<PageBody, String> {
     let source = crate::support::limits::read_text(&page.source)?;
-    let links = Links::for_page(site.clone(), page, missing.clone());
+    let links = Links::for_page(site.clone(), page, missing.clone())
+        .with_interwiki(Arc::new(project.config.interwiki.clone()));
     let context = RenderContext::new()
         .with_links(&links)
         .with_parser(parser.clone());
@@ -134,7 +135,8 @@ pub(super) fn chrome(
     let footer_html = if footer_raw.trim().is_empty() {
         None
     } else {
-        let links = Links::for_footer(site.clone(), page, missing.clone());
+        let links = Links::for_footer(site.clone(), page, missing.clone())
+            .with_interwiki(Arc::new(project.config.interwiki.clone()));
         let context = RenderContext::new()
             .with_links(&links)
             .with_parser(parser.clone());

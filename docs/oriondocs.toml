@@ -71,3 +71,8 @@ theme_color = "#2f6fd0"
 # Display name of the table-of-contents page in the navigation bar
 # Omit to not generate it
 toc = "All Pages"
+
+# Interwiki links: [[namespace:NAME]] links to another site.
+# Use `$1` as the placeholder for NAME; if omitted, NAME is appended to the URL.
+# [interwiki]
+# wikipedia = "https://en.wikipedia.org/wiki/$1"

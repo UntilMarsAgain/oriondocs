@@ -103,6 +103,7 @@ oriondocs -C docs serve
 | `extra_css` / `extra_js` | 空 | 按顺序附加的样式与脚本 |
 | `nav` | 空 | 导航栏，支持字符串、表项与带 `children` 的下拉菜单 |
 | `toc` | 不生成 | 目录页在导航栏的显示名；不提供则不生成目录页 |
+| `interwiki` | 空 | 跨站链接命名空间；`[interwiki]` 把前缀映射到 URL 模板（`$1` 会被页面名替换） |
 
 ## ✏️ 附录
 

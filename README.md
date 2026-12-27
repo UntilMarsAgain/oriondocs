@@ -103,6 +103,7 @@ The configuration file is `oriondocs.toml` in the project root. Fields are flat;
 | `extra_css` / `extra_js` | Empty | Additional styles and scripts, loaded in order |
 | `nav` | Empty | Navigation bar; supports strings, table entries, and dropdowns with `children` |
 | `toc` | Not generated | Display name of the table-of-contents page; no page is generated if omitted |
+| `interwiki` | Empty | Cross-site link namespaces; `[interwiki]` maps a prefix to a URL template (`$1` is replaced by the page name) |
 
 ## ✏️ Appendix
 

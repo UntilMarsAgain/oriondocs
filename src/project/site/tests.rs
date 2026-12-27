@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use orionml::render::{LinkResolver, ResolvedLink};
@@ -392,5 +393,64 @@ fn the_same_target_twice_is_reported_once() {
 
     links.resolve("没有这一页");
     links.resolve("没有这一页");
+    assert_eq!(missing.lock().expect("锁得住").len(), 1);
+}
+
+/// `[interwiki]` links: `[[namespace:NAME]]` resolves to a URL template, gets the interwiki
+/// class/data attribute and is not recorded as a red link
+#[test]
+fn interwiki_links_use_configured_namespaces() {
+    let (_dir, site) = site_of(&["index.orionml"]);
+    let site = Arc::new(site);
+    let missing = Arc::new(Mutex::new(Vec::new()));
+    let page = site.by_key("index").expect("有首页").clone();
+    let interwiki = Arc::new(BTreeMap::from([
+        (
+            "wikipedia".to_string(),
+            "https://en.wikipedia.org/wiki/$1".to_string(),
+        ),
+        ("docs".to_string(), "https://example.com/docs/".to_string()),
+    ]));
+    let links = Links::for_page(site, &page, missing.clone()).with_interwiki(interwiki);
+
+    let ResolvedLink::Link { url, attributes } = links
+        .resolve("Wikipedia:Rust language")
+        .expect("跨站链接该认得出")
+    else {
+        panic!("该给一个链接");
+    };
+    assert_eq!(url, "https://en.wikipedia.org/wiki/Rust%20language");
+    assert_eq!(
+        attributes,
+        vec![
+            (
+                "class".to_string(),
+                "orionml-wikilink--interwiki".to_string()
+            ),
+            (
+                "data-orionml-interwiki".to_string(),
+                "wikipedia".to_string()
+            ),
+            ("rel".to_string(), "noopener".to_string()),
+        ]
+    );
+
+    let ResolvedLink::Link { url, .. } = links
+        .resolve("docs:guide/intro")
+        .expect("没有 $1 时追加页面名")
+    else {
+        panic!("该给一个链接");
+    };
+    assert_eq!(url, "https://example.com/docs/guide/intro");
+
+    let ResolvedLink::Link { url, .. } = links
+        .resolve("wikipedia:Category:Rust")
+        .expect("页面名里允许冒号")
+    else {
+        panic!("该给一个链接");
+    };
+    assert_eq!(url, "https://en.wikipedia.org/wiki/Category%3ARust");
+
+    assert!(links.resolve("unknown:Rust").is_none());
     assert_eq!(missing.lock().expect("锁得住").len(), 1);
 }

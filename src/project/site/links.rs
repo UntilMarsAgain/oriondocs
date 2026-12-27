@@ -1,7 +1,10 @@
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use orionml::render::{LinkResolver, ResolvedLink};
 use tracing::debug;
+
+use crate::support::url::encode_href;
 
 use super::paths::{check_key, is_template_target, normalize};
 use super::{Missing, Page, Site};
@@ -16,6 +19,8 @@ pub struct Links {
     report_page: String,
     /// Site-wide red-link list
     missing: Arc<Mutex<Vec<Missing>>>,
+    /// Configured `[interwiki]` namespaces → URL templates
+    interwiki: Arc<BTreeMap<String, String>>,
 }
 
 impl Links {
@@ -27,7 +32,14 @@ impl Links {
             from: page.key.clone(),
             report_page: page.key.clone(),
             missing,
+            interwiki: Arc::new(BTreeMap::new()),
         }
+    }
+
+    /// Attach the site's `[interwiki]` table to this resolver.
+    pub fn with_interwiki(mut self, interwiki: Arc<BTreeMap<String, String>>) -> Links {
+        self.interwiki = interwiki;
+        self
     }
 
     /// The footer is rendered on every page, but each red link is reported only once,
@@ -39,6 +51,7 @@ impl Links {
             from: page.key.clone(),
             report_page: "footer".to_string(),
             missing,
+            interwiki: Arc::new(BTreeMap::new()),
         }
     }
 
@@ -68,6 +81,37 @@ impl LinkResolver for Links {
         if is_template_target(target) {
             debug!(target, "指向模板页，不是站内页面");
             return None;
+        }
+
+        // Cross-site links: `[[namespace:NAME]]` uses the `[interwiki]` table. The namespace
+        // is matched case-insensitively, and the NAME is percent-encoded before substitution.
+        let trimmed = target.trim();
+        if let Some((prefix, name)) = trimmed.split_once(':') {
+            let prefix = prefix.trim();
+            if let Some((namespace, template)) = self
+                .interwiki
+                .iter()
+                .find(|(namespace, _)| namespace.trim().eq_ignore_ascii_case(prefix))
+            {
+                let name = name.trim();
+                if name.is_empty() {
+                    self.note(target, "跨站链接缺少页面名".to_string());
+                    return None;
+                }
+                let encoded = encode_href(name);
+                let template = template.trim();
+                let url = if template.contains("$1") {
+                    template.replace("$1", &encoded)
+                } else {
+                    format!("{template}{encoded}")
+                };
+                return Some(
+                    ResolvedLink::link(url)
+                        .attribute("class", "orionml-wikilink--interwiki")
+                        .attribute("data-orionml-interwiki", namespace.trim().to_string())
+                        .attribute("rel", "noopener"),
+                );
+            }
         }
 
         let key = normalize(target)?;

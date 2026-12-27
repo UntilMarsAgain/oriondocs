@@ -648,23 +648,37 @@ body {
   --orionml-accent: var(--orionml-link);
   --orionml-bar-bg: #2f6fd0;
   --orionml-bar-fg: #ffffff;
+  --orionml-interwiki: #1f6b40;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --orionml-bar-bg: #2456a2;
     --orionml-bar-fg: #ffffff;
+    --orionml-interwiki: #8fd6ab;
   }
 }
 
 :root[data-orionml-theme='light'] {
   --orionml-bar-bg: #2f6fd0;
   --orionml-bar-fg: #ffffff;
+  --orionml-interwiki: #1f6b40;
 }
 
 :root[data-orionml-theme='dark'] {
   --orionml-bar-bg: #2456a2;
   --orionml-bar-fg: #ffffff;
+  --orionml-interwiki: #8fd6ab;
+}
+
+/* Cross-site (interwiki) links are green and carry no external-link arrow */
+a.orionml-wikilink.orionml-wikilink--interwiki {
+  color: var(--orionml-interwiki);
+  text-decoration: underline;
+}
+
+a.orionml-wikilink.orionml-wikilink--interwiki::after {
+  content: none;
 }
 
 /* ---- Side TOC ------------------------------------------------------ */
