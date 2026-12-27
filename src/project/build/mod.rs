@@ -311,7 +311,7 @@ pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result
                     root: project.config.base_url.clone(),
                     path: page.url_path(site.home()),
                 },
-                // 嵌套页里的图标地址也要数对层数（`../../assets/favicon.svg`）——
+                // 嵌套页里的图标地址也要数对层数（`../../assets/logo.svg`）——
                 // `favicon` 存的是相对站点根的那一份
                 favicon: favicon
                     .as_deref()

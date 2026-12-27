@@ -62,7 +62,7 @@ pub struct Config {
     ///
     /// **与 `favicon` 是两件事，不写就各是各的**：favicon 是浏览器标签页上那一枚
     /// 小方块（尺寸固定、离得远），logo 是站在站点名旁边、要看清的那个图。常见做法
-    /// 是两个都指向同一张图（`logo = favicon = "assets/icon.svg"`），但不必如此。
+    /// 是两个都指向同一张图（`logo = favicon = "assets/logo.svg"`），但不必如此。
     ///
     /// 不写就没有那个 `` —— 顶栏只是少了它，其余一字不变。
     pub logo: Option<PathBuf>,

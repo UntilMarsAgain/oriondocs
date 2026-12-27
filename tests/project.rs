@@ -560,7 +560,7 @@ fn a_binary_favicon_is_copied_and_linked() {
     std::fs::write(
         &config,
         text.replace(
-            "favicon = \"assets/favicon.svg\"",
+            "favicon = \"assets/logo.svg\"",
             "favicon = \"assets/icon.png\"",
         ),
     )
@@ -603,11 +603,7 @@ fn without_a_favicon_there_is_no_icon_link() {
     // 骨架里配了 favicon —— 把它去掉，验证「不提供就不显示」
     let config = root.join("oriondocs.toml");
     let text = std::fs::read_to_string(&config).expect("读得动");
-    std::fs::write(
-        &config,
-        text.replace("favicon = \"assets/favicon.svg\"\n", ""),
-    )
-    .expect("改得下");
+    std::fs::write(&config, text.replace("favicon = \"assets/logo.svg\"\n", "")).expect("改得下");
     assert!(orionml(&root, &["build"]).status.success());
     let home = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
     assert!(!home.contains("rel=\"icon\""), "{home}");
@@ -624,7 +620,7 @@ fn a_favicon_that_cannot_be_read_is_refused() {
     std::fs::write(
         &config,
         text.replace(
-            "favicon = \"assets/favicon.svg\"",
+            "favicon = \"assets/logo.svg\"",
             "favicon = \"assets/没有这个.png\"",
         ),
     )
@@ -649,7 +645,7 @@ fn a_favicon_may_not_take_over_a_built_in_asset() {
     std::fs::write(
         &config,
         text.replace(
-            "favicon = \"assets/favicon.svg\"",
+            "favicon = \"assets/logo.svg\"",
             "favicon = \"other/orionml.js\"",
         ),
     )
@@ -674,7 +670,7 @@ fn a_favicon_and_logo_may_share_one_file() {
     let text = std::fs::read_to_string(&config).expect("读得动");
     let text = text
         .replace(
-            "favicon = \"assets/favicon.svg\"",
+            "favicon = \"assets/logo.svg\"",
             "favicon = \"assets/icon.svg\"",
         )
         .replace("logo = \"assets/logo.svg\"", "logo = \"assets/icon.svg\"");
@@ -706,11 +702,7 @@ fn a_logo_lands_next_to_the_site_name() {
     let config = root.join("oriondocs.toml");
     let text = std::fs::read_to_string(&config).expect("读得动");
     // 骨架里 favicon 与 logo 都配了；这一条只留 logo
-    std::fs::write(
-        &config,
-        text.replace("favicon = \"assets/favicon.svg\"\n", ""),
-    )
-    .expect("改得下");
+    std::fs::write(&config, text.replace("favicon = \"assets/logo.svg\"\n", "")).expect("改得下");
 
     let out = orionml(&root, &["build"]);
     assert!(out.status.success(), "{}", stderr_of(&out));
@@ -754,7 +746,7 @@ fn logo_and_favicon_can_point_at_the_same_file() {
     std::fs::write(
         &config,
         text.replace(
-            "favicon = \"assets/favicon.svg\"",
+            "favicon = \"assets/logo.svg\"",
             "favicon = \"assets/icon.svg\"",
         )
         .replace("logo = \"assets/logo.svg\"", "logo = \"assets/icon.svg\""),

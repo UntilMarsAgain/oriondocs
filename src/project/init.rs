@@ -118,7 +118,6 @@ mod tests {
             "pages/index.orionml",
             "templates/example.orionml",
             "template.html",
-            "assets/favicon.svg",
             "assets/logo.svg",
             "assets/orionml.css",
             "assets/site.css",

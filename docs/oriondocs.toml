@@ -20,7 +20,7 @@ lang = "zh-Hans"
 
 # 图标
 # 此图标会出现在浏览器的标签页上
-favicon = "assets/favicon.svg"
+favicon = "assets/logo.svg"
 
 # 标识
 # 此图标会出现在页面顶栏
