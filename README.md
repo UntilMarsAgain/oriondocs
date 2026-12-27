@@ -2,7 +2,7 @@
 
 <img src="docs/assets/logo.svg" alt="oriondocs" width="96" height="96">
 
-# oriondocs
+# OrionDocs
 
 [中文](README.zh.md) | **English**
 
