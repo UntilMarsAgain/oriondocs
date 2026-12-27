@@ -31,9 +31,10 @@ pub use config::Config;
 
 /// 站点模板：`oriondocs init` 拷走的那一个目录（`oriondocs/site-template/`）。
 ///
-/// 编译期整个嵌进二进制，`init` 把它原样拷到目标目录 —— 想改新项目长什么样，改那个
-/// 目录里的文件，不必碰代码。它与 [`crate::render::page`] 里那一套 `assets/` 是两回事：
-/// 那一套是**页面外壳**（build 时拷进产物），这一套是**新项目的骨架**（init 时拷走）。
+/// 编译期整个嵌进二进制，`init` 把它拷到目标目录，再从 [`crate::render::page`] 的
+/// 内嵌 `assets/` 里写出内建外壳（`template.html` 与 `assets/` 下的 CSS/JS）。
+/// 那一套 `assets/` 同时是 `build` 的后备与 `repair` 的恢复来源 —— 仓库里只留一份
+/// 默认实现，`site-template/` 不再重复保存同样的文件。
 pub static SITE: Dir = include_dir!("$CARGO_MANIFEST_DIR/site-template");
 
 /// 站点模板里那个站点名的占位符

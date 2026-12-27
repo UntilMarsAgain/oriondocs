@@ -1,7 +1,9 @@
 //! `oriondocs init` —— 建一个项目骨架。
 //!
-//! 骨架是 [`crate::project::SITE`] 那个目录（`oriondocs/site-template/`），编译期整个嵌进二进制，
-//! `init` 只是把它**原样拷过去**。想改新项目长什么样，改那个目录里的文件，不必碰代码。
+//! 骨架是 [`crate::project::SITE`] 那个目录（`oriondocs/site-template/`），编译期整个嵌进二进制；
+//! `init` 把它拷过去，再从编译期内嵌的默认外壳里写出 `template.html` 与
+//! `assets/` 下那三份前端资源。骨架不再重复保存这些内建文件，改默认外壳只需改
+//! 仓库根目录的 `assets/`。
 //!
 //! 产出的是一个**能立刻 build 的目录**：首页、示例页与一个模板页都已经在那儿，第一次
 //! `oriondocs build` 就出得来一个能看的站点。
@@ -16,7 +18,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::cli::options::Init;
-use crate::project::{SITE, ensure_dir, shown, substitute_site_name};
+use crate::project::{SITE, ensure_dir, shown, substitute_site_name, write_file};
+use crate::render::page::{SiteFiles, TEMPLATE_FILE, copy_assets_with};
 
 use tracing::info;
 
@@ -87,10 +90,14 @@ fn check_empty(root: &Path) -> Result<(), String> {
     ))
 }
 
-/// 把 `oriondocs/site-template/` 整个拷到 `root`
+/// 把 `oriondocs/site-template/` 拷到 `root`，再写出编译期内嵌的默认外壳与前端资源
 fn copy_template(root: &Path) -> Result<(), String> {
     SITE.extract(root)
-        .map_err(|error| format!("拷不出站点骨架：{error}"))
+        .map_err(|error| format!("拷不出站点骨架：{error}"))?;
+    let files = SiteFiles::embedded();
+    write_file(&root.join(TEMPLATE_FILE), &files.template)?;
+    copy_assets_with(&files, root)?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -133,6 +140,31 @@ mod tests {
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
             .collect();
         assert_eq!(top.len(), 7, "根上多了或少了东西：{top:?}");
+    }
+
+    /// 骨架不再重复保存内建外壳与前端资源；`init` 从编译期内嵌的默认值写出它们
+    #[test]
+    fn init_writes_the_embedded_shell_files() {
+        let dir = tempfile::tempdir().expect("造得出临时目录");
+        init_at(dir.path(), None).expect("建得出");
+
+        let files = SiteFiles::embedded();
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("template.html")).expect("读得动"),
+            files.template
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("assets/orionml.css")).expect("读得动"),
+            files.core_css
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("assets/site.css")).expect("读得动"),
+            files.site_css
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("assets/orionml.js")).expect("读得动"),
+            files.script
+        );
     }
 
     /// init 的产出得真的能 build —— 骨架里的块名/参数一改，这里就先红
