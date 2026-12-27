@@ -611,7 +611,7 @@ fn the_nav_bar_escapes_labels_and_hrefs() {
     assert!(html.contains("x&quot;y&gt;z/"), "{html}");
 }
 
-/// 底栏上是 `copyright` 那一句话，右端是写死的「由 orionml 生成」；
+/// 底栏上是 `copyright` 那一句话，右端是写死并链接到仓库的「由 oriondocs 生成」；
 /// **没写 copyright 就没有底栏**（与 mkdocs 一个规矩）
 #[test]
 fn the_bottom_bar_carries_the_copyright() {
@@ -632,7 +632,12 @@ fn the_bottom_bar_carries_the_copyright() {
         with.contains("<span class=\"orionml-foot__text\">© 某人</span>"),
         "{with}"
     );
-    assert!(with.contains("由 oriondocs 生成"), "{with}");
+    assert!(
+        with.contains(
+            "<span class=\"orionml-foot__made\">由 <a href=\"https://github.com/UntilMarsAgain/oriondocs\" rel=\"noopener\">oriondocs</a> 生成</span>"
+        ),
+        "{with}"
+    );
     // 底栏在正文之下
     assert!(
         with.find("orionml-content").expect("有正文") < with.find("orionml-foot").expect("有底栏"),

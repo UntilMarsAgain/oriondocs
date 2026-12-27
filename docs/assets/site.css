@@ -12,7 +12,7 @@
  * - 那一列是一张**卡片**（圆角 + 一圈边 + 一层影），摆在比正文浅一号的底上；
  *   mkdocs 那边是白底平铺，列与页没有边界。
  * - 顶栏是**贴着顶**的（`sticky`）而不是 `fixed` —— 不用给正文留一段魔法偏移。
- * - 底栏只有一句话加一句「由 orionml 生成」，没有 mkdocs 那一串社交图标。
+ * - 底栏只有一句话加一句「由 oriondocs 生成」（oriondocs 链接到生成器仓库），没有 mkdocs 那一串社交图标。
  * - 顶上那一条（站点名那一行与它下面的导航）是**一整块有色的底**：底色取
  *   `--orionml-bar-bg`、压在它上面的字取 `--orionml-bar-fg`。两样的默认值在 `orionml.css`
  *   的调色板里，`oriondocs.toml` 的 `theme_color` 说了算就是它（连深色那一档一起算好）。
@@ -551,10 +551,16 @@ body {
   padding: 1rem 1.5rem;
 }
 
-/* 「由 orionml 生成」永远在右端 */
+/* 「由 oriondocs 生成」永远在右端，其中 oriondocs 用主题链接色并带下划线 */
 .orionml-foot__made {
   margin-left: auto;
   opacity: 0.75;
+}
+
+.orionml-foot__made a {
+  color: var(--orionml-link);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 
 /* ---- 打印 ------------------------------------------------------------- */

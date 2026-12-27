@@ -207,6 +207,9 @@ fn nav_item(item: &NavLink, out: &mut String) {
     ));
 }
 
+/// 底栏右端「由 oriondocs 生成」的署名，其中 oriondocs 链接到生成器仓库
+const MADE_BY: &str = "<span class=\"orionml-foot__made\">由 <a href=\"https://github.com/UntilMarsAgain/oriondocs\" rel=\"noopener\">oriondocs</a> 生成</span>";
+
 /// 底下那一条。**没写 copyright 就没有底栏** —— 与 mkdocs 一个规矩：
 /// 空的那句不必摆在那儿。
 ///
@@ -218,7 +221,7 @@ pub(super) fn bottom_bar(chrome: &Chrome) -> String {
         return format!(
             "<div class=\"orionml-foot\">\n<div class=\"orionml-foot__inner\">\n\
              <span class=\"orionml-foot__text\">{html}</span>\n\
-             <span class=\"orionml-foot__made\">由 oriondocs 生成</span>\n</div>\n</div>"
+             {MADE_BY}\n</div>\n</div>"
         );
     }
     let text = chrome.copyright.trim();
@@ -228,7 +231,7 @@ pub(super) fn bottom_bar(chrome: &Chrome) -> String {
     format!(
         "<div class=\"orionml-foot\">\n<div class=\"orionml-foot__inner\">\n\
          <span class=\"orionml-foot__text\">{}</span>\n\
-         <span class=\"orionml-foot__made\">由 oriondocs 生成</span>\n</div>\n</div>",
+         {MADE_BY}\n</div>\n</div>",
         escape(text)
     )
 }
