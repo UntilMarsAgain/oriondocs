@@ -16,7 +16,7 @@ lang = "en"
 
 # Repository URL
 # Optional; omit if the site has no repository.
-# repo_url = ""
+repo_url = "https://github.com/UntilMarsAgain/oriondocs"
 
 # Icon
 # Shown in the browser tab.
@@ -70,4 +70,4 @@ theme_color = "#2f6fd0"
 
 # Display name of the table-of-contents page in the navigation bar
 # Omit to not generate it
-toc = "contents"
+toc = "All Pages"

@@ -499,7 +499,7 @@ mod tests {
         // The skeleton explicitly provides these fields
         assert_eq!(config.lang.as_deref(), Some("en"));
         assert_eq!(config.footer.as_deref(), Some("Footer text goes here"));
-        assert_eq!(config.toc.as_deref(), Some("contents"));
+        assert_eq!(config.toc.as_deref(), Some("All Pages"));
     }
 
     /// Template nesting limit defaults to 64; writing 0 is a config error, not "unlimited"

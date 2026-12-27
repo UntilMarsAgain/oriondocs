@@ -70,4 +70,4 @@ theme_color = "#2f6fd0"
 
 # Display name of the table-of-contents page in the navigation bar
 # Omit to not generate it
-toc = "contents"
+toc = "All Pages"
