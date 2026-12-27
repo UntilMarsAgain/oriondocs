@@ -8,8 +8,9 @@
 
 基于 [OrionML](https://github.com/UntilMarsAgain/orionml) 的静态站点生成器。
 
-![License: MIT](https://img.shields.io/badge/License-MIT-blue)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 ![Rust](https://img.shields.io/badge/Rust-2024_edition-F74C00?logo=rust&logoColor=white)
+![Version](https://img.shields.io/crates/v/oriondocs.svg)
 ![Form](https://img.shields.io/badge/form-CLI-black)
 ![AI](https://img.shields.io/badge/AI-assisted-8B5CF6)
 
@@ -17,7 +18,13 @@
 
 ## 🚀 快速上手
 
-从源码安装：
+从 crates.io 安装：
+
+```bash
+cargo install oriondocs
+```
+
+或从源码安装：
 
 ```bash
 git clone https://github.com/UntilMarsAgain/oriondocs.git

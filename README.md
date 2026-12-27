@@ -8,8 +8,9 @@
 
 A static site generator built on [OrionML](https://github.com/UntilMarsAgain/orionml).
 
-![License: MIT](https://img.shields.io/badge/License-MIT-blue)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 ![Rust](https://img.shields.io/badge/Rust-2024_edition-F74C00?logo=rust&logoColor=white)
+![Version](https://img.shields.io/crates/v/oriondocs.svg)
 ![Form](https://img.shields.io/badge/form-CLI-black)
 ![AI](https://img.shields.io/badge/AI-assisted-8B5CF6)
 
@@ -17,7 +18,13 @@ A static site generator built on [OrionML](https://github.com/UntilMarsAgain/ori
 
 ## 🚀 Quick Start
 
-Install from source:
+Install from crates.io:
+
+```bash
+cargo install oriondocs
+```
+
+Or install from source:
 
 ```bash
 git clone https://github.com/UntilMarsAgain/oriondocs.git

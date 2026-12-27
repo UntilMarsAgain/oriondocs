@@ -2,9 +2,15 @@
 name = "oriondocs"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.98"
 description = "Static site generator built on OrionML"
 license = "MIT"
+homepage = "https://github.com/UntilMarsAgain/oriondocs"
 repository = "https://github.com/UntilMarsAgain/oriondocs"
+documentation = "https://docs.rs/oriondocs"
+readme = "README.md"
+keywords = ["static-site", "site-generator", "orionml", "markup", "cli"]
+categories = ["command-line-utilities", "text-processing"]
 
 [[bin]]
 name = "oriondocs"
