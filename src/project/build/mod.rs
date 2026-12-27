@@ -70,7 +70,7 @@ pub fn run(options: &Build) -> Result<(), String> {
         site = %site_dir.display(),
         staging = %staging.display(),
         jobs = options.jobs,
-        "准备构建"
+        "preparing build"
     );
     let mut built = match build_into(&project, options, &staging) {
         Ok(built) => built,
@@ -89,8 +89,8 @@ pub fn run(options: &Build) -> Result<(), String> {
     if options.strict && built.has_problems() {
         let _ = std::fs::remove_dir_all(&staging);
         return Err(format!(
-            "有问题没解决（--strict）：红链 {} 条，块问题 {} 页，资源缺 {} 个；\
-             旧站点没有替换",
+            "unresolved problems (--strict): {} broken links, {} pages with block problems, {} missing resources; \
+             old site not replaced",
             built.links.len(),
             built.broken.len(),
             built.absent.len()
@@ -116,7 +116,7 @@ pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result
     let pages_dir = project.pages_dir();
     if !pages_dir.is_dir() {
         return Err(format!(
-            "正文目录不在（{}）\n要么这个项目还没建好，要么 oriondocs.toml 里的 pages_dir 指错了",
+            "content directory does not exist ({})\neither the project isn't set up yet, or pages_dir in oriondocs.toml points to the wrong place",
             shown(&pages_dir)
         ));
     }
@@ -186,7 +186,7 @@ pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result
     // the output: pages reference `assets/orionml.css`, so those bytes must actually be
     // there. Inlining it into every page would mean dozens of copies for dozens of pages.
     let assets = shell::copy_assets_with(&site_files, site_dir)?;
-    debug!(assets, "资源已拷进产物");
+    debug!(assets, "assets copied into output");
 
     // The favicon for the browser tab: also a page asset, likewise stored under `assets/`.
     // Page addresses get prefixed according to each page's depth, so what's stored here is
@@ -258,7 +258,10 @@ pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result
                                 &site.assets_href(&page.key),
                             )
                         };
-                        slots.lock().expect("工作线程的锁不该中毒")[index] = Some(body);
+                        slots
+                            .lock()
+                            .expect("worker thread lock should not be poisoned")[index] =
+                            Some(body);
                     }
                 });
             }
@@ -271,29 +274,32 @@ pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result
     let mut broken = Broken::default();
 
     for (index, page) in pages.iter().enumerate() {
-        let body = bodies[index].take().expect("每一页都该有一个结果")?;
+        let body = bodies[index]
+            .take()
+            .expect("every page should have a result")?;
 
         // Write assets to disk: `assets/orionml-<hash>.css|js`, skipping if already
         // present (shared across pages)
         let assets_dir = site_dir.join(shell::ASSET_DIR);
         if !body.assets.is_empty() {
             std::fs::create_dir_all(&assets_dir)
-                .map_err(|error| format!("建不了 {}：{error}", assets_dir.display()))?;
+                .map_err(|error| format!("cannot create {}: {error}", assets_dir.display()))?;
             for asset in &body.assets {
                 let path = assets_dir.join(asset.file_name());
                 if !path.exists() {
                     std::fs::write(&path, &asset.content)
-                        .map_err(|error| format!("写不了 {}：{error}", path.display()))?;
+                        .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
                 }
             }
         }
 
-        assets::copy(&body.wanted, &mut copied).map_err(|error| format!("拷不了资源：{error}"))?;
+        assets::copy(&body.wanted, &mut copied)
+            .map_err(|error| format!("cannot copy assets: {error}"))?;
         for one in &body.wanted {
             let relative = one
                 .from
                 .strip_prefix(&pages_dir)
-                .expect("资源都在正文目录里")
+                .expect("assets are all inside the content directory")
                 .to_string_lossy()
                 .replace('\\', "/");
             if !taken.contains(&relative) {
@@ -350,7 +356,7 @@ pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result
             &site_files.template,
         );
         project::write_file(&site_dir.join(&page.output), &document)?;
-        debug!(page = %page.key, out = %page.output.display(), "一页");
+        debug!(page = %page.key, out = %page.output.display(), "page");
     }
 
     // Override layer: copy `override/` into the output as-is, overwriting duplicates.
@@ -364,7 +370,7 @@ pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result
         .lock()
         .map(|list| {
             list.iter()
-                .map(|one| format!("{} → [[{}]]（{}）", one.page, one.target, one.why))
+                .map(|one| format!("{} → [[{}]] ({})", one.page, one.target, one.why))
                 .collect()
         })
         .unwrap_or_default();
@@ -375,7 +381,7 @@ pub fn build_into(project: &Project, options: &Build, site_dir: &Path) -> Result
         pages = site.pages().len(),
         links = links.len(),
         resources = copied.len(),
-        "站点出完"
+        "site built"
     );
 
     // Non-page files under `pages/` have two fates: if referenced they go into
@@ -411,7 +417,7 @@ fn templates_of(project: &Project) -> Result<Option<orionml::TemplatePages>, Str
     if dir.is_dir() {
         Ok(Some(template_pages(&dir)?))
     } else {
-        debug!(dir = %dir.display(), "没有模板页目录，使用库自带标准库");
+        debug!(dir = %dir.display(), "no template pages directory; using the library's built-in standard library");
         Ok(None)
     }
 }

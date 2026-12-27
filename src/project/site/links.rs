@@ -26,7 +26,7 @@ pub struct Links {
 impl Links {
     /// Create a resolver for a page. Red links are recorded in `missing`
     pub fn for_page(site: Arc<Site>, page: &Page, missing: Arc<Mutex<Vec<Missing>>>) -> Links {
-        debug!(page = %page.key, "这一页的链接解析器");
+        debug!(page = %page.key, "link resolver for this page");
         Links {
             site,
             from: page.key.clone(),
@@ -79,7 +79,7 @@ impl LinkResolver for Links {
         // enter the site. Treating it as a red link is correct, but it is not a "missing page", so
         // it does not go into the report
         if is_template_target(target) {
-            debug!(target, "指向模板页，不是站内页面");
+            debug!(target, "points to a template page, not a site page");
             return None;
         }
 
@@ -95,7 +95,7 @@ impl LinkResolver for Links {
             {
                 let name = name.trim();
                 if name.is_empty() {
-                    self.note(target, "跨站链接缺少页面名".to_string());
+                    self.note(target, "interwiki link is missing a page name".to_string());
                     return None;
                 }
                 let encoded = encode_href(name);
@@ -129,12 +129,15 @@ impl LinkResolver for Links {
         match candidates.as_slice() {
             [page] => Some(self.link_to(page)),
             [] => {
-                self.note(target, "站内没有这一页".to_string());
+                self.note(target, "no such page in the site".to_string());
                 None
             }
             _ => {
                 let keys: Vec<&str> = candidates.iter().map(|page| page.key.as_str()).collect();
-                self.note(target, format!("好几页都叫这个名字：{}", keys.join("、")));
+                self.note(
+                    target,
+                    format!("several pages share this name: {}", keys.join(", ")),
+                );
                 None
             }
         }

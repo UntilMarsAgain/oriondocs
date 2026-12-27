@@ -2,12 +2,13 @@ use super::*;
 use clap::CommandFactory;
 
 fn parse(args: &[&str]) -> Cli {
-    Cli::try_parse_from(std::iter::once("oriondocs").chain(args.iter().copied())).expect("不该报错")
+    Cli::try_parse_from(std::iter::once("oriondocs").chain(args.iter().copied()))
+        .expect("should not error")
 }
 
 fn fail(args: &[&str]) -> String {
     Cli::try_parse_from(std::iter::once("oriondocs").chain(args.iter().copied()))
-        .expect_err("本该报错")
+        .expect_err("should error")
         .to_string()
 }
 
@@ -18,7 +19,7 @@ fn the_command_definition_is_valid() {
 
 #[test]
 fn no_subcommand_prints_the_help() {
-    let cli = Cli::try_parse_from(["oriondocs"]).expect_err("本该报「缺子命令」");
+    let cli = Cli::try_parse_from(["oriondocs"]).expect_err("should report a missing subcommand");
     assert_eq!(
         cli.kind(),
         clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
@@ -43,22 +44,29 @@ fn the_global_flags_work_on_either_side() {
 fn the_workdir_flag_lands_on_either_side_of_the_subcommand() {
     use std::path::Path;
 
-    for args in [vec!["-C", "某处", "build"], vec!["build", "--dir", "某处"]] {
+    for args in [
+        vec!["-C", "somewhere", "build"],
+        vec!["build", "--dir", "somewhere"],
+    ] {
         let cli = parse(&args);
-        assert_eq!(cli.workdir.as_deref(), Some(Path::new("某处")), "{args:?}");
+        assert_eq!(
+            cli.workdir.as_deref(),
+            Some(Path::new("somewhere")),
+            "{args:?}"
+        );
     }
     assert!(parse(&["build"]).workdir.is_none());
 
     let help = Cli::command().render_long_help().to_string();
-    assert!(help.contains("-C"), "帮助里少了 -C：\n{help}");
+    assert!(help.contains("-C"), "help is missing -C:\n{help}");
 }
 
 #[test]
 fn new_needs_a_page_name() {
     assert!(fail(&["new"]).contains("PAGE"));
-    match parse(&["new", "指南/入门"]).command {
-        Command::New(new) => assert_eq!(new.name, "指南/入门"),
-        other => panic!("要的是 new，给的是 {other:?}"),
+    match parse(&["new", "guide/getting-started"]).command {
+        Command::New(new) => assert_eq!(new.name, "guide/getting-started"),
+        other => panic!("expected new, got {other:?}"),
     }
 }
 
@@ -70,12 +78,12 @@ fn build_is_forgiving_by_default() {
             assert!(!build.strict);
             assert!(!build.builtin);
         }
-        other => panic!("要的是 build，给的是 {other:?}"),
+        other => panic!("expected build, got {other:?}"),
     }
 
     match parse(&["build", "--builtin"]).command {
         Command::Build(build) => assert!(build.builtin),
-        other => panic!("要的是 build，给的是 {other:?}"),
+        other => panic!("expected build, got {other:?}"),
     }
 }
 
@@ -83,7 +91,7 @@ fn build_is_forgiving_by_default() {
 fn serve_has_a_port_and_an_address() {
     let serve = match parse(&["serve"]).command {
         Command::Serve(serve) => serve,
-        other => panic!("要的是 serve，给的是 {other:?}"),
+        other => panic!("expected serve, got {other:?}"),
     };
     assert_eq!(serve.port, 8888);
     assert_eq!(serve.host, "127.0.0.1");
@@ -91,14 +99,14 @@ fn serve_has_a_port_and_an_address() {
 
     let serve = match parse(&["serve", "-p", "0", "--host", "0.0.0.0"]).command {
         Command::Serve(serve) => serve,
-        other => panic!("要的是 serve，给的是 {other:?}"),
+        other => panic!("expected serve, got {other:?}"),
     };
     assert_eq!(serve.port, 0);
     assert_eq!(serve.host, "0.0.0.0");
 
     match parse(&["serve", "--builtin"]).command {
         Command::Serve(serve) => assert!(serve.builtin),
-        other => panic!("要的是 serve，给的是 {other:?}"),
+        other => panic!("expected serve, got {other:?}"),
     }
 }
 
@@ -106,7 +114,7 @@ fn serve_has_a_port_and_an_address() {
 fn the_help_lists_every_subcommand() {
     let help = Cli::command().render_long_help().to_string();
     for name in ["init", "new", "build", "serve", "repair"] {
-        assert!(help.contains(name), "帮助里少了 {name}：\n{help}");
+        assert!(help.contains(name), "help is missing {name}:\n{help}");
     }
 }
 
@@ -114,11 +122,11 @@ fn the_help_lists_every_subcommand() {
 fn repair_takes_no_arguments() {
     match parse(&["repair"]).command {
         Command::Repair(_) => {}
-        other => panic!("要的是 repair，给的是 {other:?}"),
+        other => panic!("expected repair, got {other:?}"),
     }
     assert!(
-        fail(&["repair", "多余"]).contains("unexpected")
-            || fail(&["repair", "多余"]).contains("错误")
+        fail(&["repair", "extra"]).contains("unexpected")
+            || fail(&["repair", "extra"]).contains("error")
     );
 }
 
@@ -132,9 +140,7 @@ fn the_help_note_is_in_the_help_text() {
 #[test]
 fn the_help_is_english_throughout() {
     let help = Cli::command().render_long_help().to_string();
-    for chinese in ["用法", "选项", "子命令", "参数", "显示帮助"] {
-        assert!(!help.contains(chinese), "帮助里混进了 {chinese}：\n{help}");
-    }
+    assert!(help.is_ascii(), "help contains non-ASCII text:\n{help}");
     assert!(help.contains("Usage:"), "{help}");
     assert!(help.contains("Commands:"), "{help}");
     assert!(help.contains("Show help"), "{help}");

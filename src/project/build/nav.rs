@@ -55,7 +55,7 @@ fn resolve_entry(entry: &NavEntry, site: &Site) -> Result<ResolvedNav, String> {
             // String: the display text is the "page name", resolved using the [[name]] rules
             let target = resolve_target(label, site).ok_or_else(|| {
                 format!(
-                    "nav 里的「{label}」站内没有这样的页 —— 写 `{{ \"{label}\" = \"页的键\" }}` 那样指定"
+                    "no such page for \"{label}\" in nav — specify it as `{{ \"{label}\" = \"page-key\" }}`"
                 )
             })?;
             Ok(ResolvedNav {
@@ -66,7 +66,10 @@ fn resolve_entry(entry: &NavEntry, site: &Site) -> Result<ResolvedNav, String> {
             })
         }
         NavEntry::Named(map) => {
-            let (label, key) = map.iter().next().expect("check 里验过只有一项");
+            let (label, key) = map
+                .iter()
+                .next()
+                .expect("checked to have exactly one entry");
             let target = resolve_key(label, key, site)?;
             Ok(ResolvedNav {
                 label: label.trim().to_string(),
@@ -82,14 +85,14 @@ fn resolve_entry(entry: &NavEntry, site: &Site) -> Result<ResolvedNav, String> {
             }
             let target = match node.page.as_deref().map(str::trim) {
                 Some("") => {
-                    return Err(format!("nav 里的 {:?} 的 page 是空的", node.label));
+                    return Err(format!("page for {:?} in nav is empty", node.label));
                 }
                 Some(key) => Some(resolve_key(&node.label, key, site)?),
                 None => None,
             };
             if target.is_none() && children.is_empty() {
                 return Err(format!(
-                    "nav 里的 {:?} 既没有 page 也没有 children —— 它不会指向任何页",
+                    "{:?} in nav has neither page nor children — it will not point to any page",
                     node.label
                 ));
             }
@@ -112,12 +115,12 @@ fn resolve_entry(entry: &NavEntry, site: &Site) -> Result<ResolvedNav, String> {
 /// Resolve a page key from config into a page key that actually exists in the site.
 /// Errors include the display label for easy locating.
 fn resolve_key(label: &str, key: &str, site: &Site) -> Result<String, String> {
-    let target =
-        normalize(key).ok_or_else(|| format!("nav 里 {label:?} → {key:?} 不是个站内页的键"))?;
+    let target = normalize(key)
+        .ok_or_else(|| format!("{label:?} → {key:?} in nav is not a valid site page key"))?;
     crate::project::site::check_key(&target)?;
     let page = site
         .by_key(&target)
-        .ok_or_else(|| format!("nav 里 {label:?} → {key:?} 站内没有这样的页"))?;
+        .ok_or_else(|| format!("no such page for {label:?} → {key:?} in nav"))?;
     Ok(page.key.clone())
 }
 

@@ -19,7 +19,7 @@ use tracing::info;
 const SKELETON: &str = "\
 # {{title}}
 
-这一页是 `oriondocs new` 建的，写点东西吧。
+This page was created by `oriondocs new`; write something here.
 {{home}}";
 
 pub fn run(options: &New) -> Result<(), String> {
@@ -37,7 +37,7 @@ fn create(project: &Project, options: &New) -> Result<(), String> {
     let pages = project.pages_dir();
     if !pages.is_dir() {
         return Err(format!(
-            "正文目录不在（{}）\n要么这个项目还没建好，要么 oriondocs.toml 里的 pages_dir 指错了",
+            "The pages directory is missing ({})\nEither this project is not set up yet, or pages_dir in oriondocs.toml points to the wrong place",
             shown(&pages)
         ));
     }
@@ -46,8 +46,8 @@ fn create(project: &Project, options: &New) -> Result<(), String> {
     let path = pages.join(source_of(&key));
     let relative = path
         .strip_prefix(&project.root)
-        .map_err(|_| format!("新页路径不在项目里：{}", shown(&path)))?;
-    let path = project.contained(relative, "新页")?;
+        .map_err(|_| format!("New page path is not inside the project: {}", shown(&path)))?;
+    let path = project.contained(relative, "new page")?;
 
     let title = options
         .title
@@ -55,16 +55,16 @@ fn create(project: &Project, options: &New) -> Result<(), String> {
         .unwrap_or_else(|| key.rsplit('/').next().unwrap_or(&key).to_string());
 
     if path.exists() {
-        return Err(format!("{} 已经在了", shown(&path)));
+        return Err(format!("{} already exists", shown(&path)));
     }
 
     // The back-to-home link is added only when a home page **actually exists** —
     // pointing at a nonexistent page would be a broken link. The home page key comes
     // from `index` in oriondocs.toml, no longer hard-coded to the page named `index`.
     let home_key = crate::project::site::normalize(&project.config.index)
-        .ok_or_else(|| "index 不能为空：它是首页的页键".to_string())?;
+        .ok_or_else(|| "index cannot be empty: it is the key of the home page".to_string())?;
     let home = if has_home_page(&pages, &home_key) {
-        format!("\n\n[[{home_key}|回首页]]")
+        format!("\n\n[[{home_key}|Back to home]]")
     } else {
         String::new()
     };
@@ -75,8 +75,8 @@ fn create(project: &Project, options: &New) -> Result<(), String> {
             .replace("{{home}}", &home),
     )?;
 
-    info!("建了 {}", shown(&path));
-    info!("下一步：`oriondocs build`");
+    info!("Created {}", shown(&path));
+    info!("Next: `oriondocs build`");
     Ok(())
 }
 
@@ -88,7 +88,7 @@ fn create(project: &Project, options: &New) -> Result<(), String> {
 /// rejects, and by then the file would already exist.
 fn check(name: &str) -> Result<String, String> {
     let trimmed = name.trim().replace('\\', "/");
-    crate::project::site::check_key(&trimmed).map_err(|why| format!("页名不能用：{why}"))?;
+    crate::project::site::check_key(&trimmed).map_err(|why| format!("Invalid page name: {why}"))?;
     Ok(trimmed)
 }
 
@@ -124,14 +124,14 @@ mod tests {
 
     /// A project with a freshly created skeleton, plus the project itself.
     fn scaffold() -> (tempfile::TempDir, Project) {
-        let dir = tempfile::tempdir().expect("造得出临时目录");
-        let root = dir.path().join("站点");
+        let dir = tempfile::tempdir().expect("can create temp directory");
+        let root = dir.path().join("site");
         crate::project::init::run(&Init {
             dir: Some(root.clone()),
             name: None,
         })
-        .expect("建得出");
-        let project = Project::load(&root).expect("这是个项目");
+        .expect("can create");
+        let project = Project::load(&root).expect("this is a project");
         (dir, project)
     }
 
@@ -151,15 +151,19 @@ mod tests {
     #[test]
     fn a_new_page_lands_in_pages_and_gets_picked_up() {
         let (_dir, project) = scaffold();
-        new(&project, "指南/入门").expect("建得出");
+        new(&project, "guides/getting-started").expect("can create");
 
-        let path = project.pages_dir().join("指南/入门.orionml");
-        assert!(path.is_file(), "没建出 {}", path.display());
-        let text = std::fs::read_to_string(&path).expect("读得动");
-        assert!(text.starts_with("# 入门"), "{text}");
+        let path = project.pages_dir().join("guides/getting-started.orionml");
+        assert!(path.is_file(), "did not create {}", path.display());
+        let text = std::fs::read_to_string(&path).expect("can read");
+        assert!(text.starts_with("# getting-started"), "{text}");
 
-        let site = Site::collect(&project.pages_dir(), &project.config.index).expect("扫得动");
-        assert!(site.by_key("指南/入门").is_some(), "{:?}", site.pages());
+        let site = Site::collect(&project.pages_dir(), &project.config.index).expect("can scan");
+        assert!(
+            site.by_key("guides/getting-started").is_some(),
+            "{:?}",
+            site.pages()
+        );
     }
 
     /// A dot in a page name is **part of the page name**, not a separator — both the
@@ -170,14 +174,14 @@ mod tests {
     #[test]
     fn a_dotted_page_name_keeps_its_dot() {
         let (_dir, project) = scaffold();
-        new(&project, "2.0").expect("建得出");
+        new(&project, "2.0").expect("can create");
 
         let path = project.pages_dir().join("2.0.orionml");
-        assert!(path.is_file(), "没建出 {}", path.display());
+        assert!(path.is_file(), "did not create {}", path.display());
 
         // The key is still `2.0` — matching the site scanner (whose `strip_suffix`
         // only recognizes `.orionml`).
-        let site = Site::collect(&project.pages_dir(), &project.config.index).expect("扫得动");
+        let site = Site::collect(&project.pages_dir(), &project.config.index).expect("can scan");
         assert!(site.by_key("2.0").is_some(), "{:?}", site.pages());
     }
 
@@ -186,16 +190,19 @@ mod tests {
     #[test]
     fn the_back_link_is_only_added_when_there_is_a_home_page() {
         let (_dir, project) = scaffold();
-        new(&project, "甲").expect("建得出");
+        new(&project, "Alpha").expect("can create");
         let with_home =
-            std::fs::read_to_string(project.pages_dir().join("甲.orionml")).expect("读得动");
-        assert!(with_home.contains("[[index|回首页]]"), "{with_home}");
+            std::fs::read_to_string(project.pages_dir().join("Alpha.orionml")).expect("can read");
+        assert!(with_home.contains("[[index|Back to home]]"), "{with_home}");
 
-        std::fs::remove_file(project.pages_dir().join("index.orionml")).expect("删得掉");
-        new(&project, "乙").expect("建得出");
+        std::fs::remove_file(project.pages_dir().join("index.orionml")).expect("can delete");
+        new(&project, "Beta").expect("can create");
         let without =
-            std::fs::read_to_string(project.pages_dir().join("乙.orionml")).expect("读得动");
-        assert!(!without.contains("回首页"), "没有首页就不该指它：{without}");
+            std::fs::read_to_string(project.pages_dir().join("Beta.orionml")).expect("can read");
+        assert!(
+            !without.contains("Back to home"),
+            "without a home page it should not link to it: {without}"
+        );
     }
 
     /// `--title` overrides the page name; the title and filename need not match.
@@ -206,14 +213,14 @@ mod tests {
             &project,
             &New {
                 name: "about".to_string(),
-                title: Some("关于".to_string()),
+                title: Some("About".to_string()),
             },
         )
-        .expect("建得出");
+        .expect("can create");
 
         let text =
-            std::fs::read_to_string(project.pages_dir().join("about.orionml")).expect("读得动");
-        assert!(text.starts_with("# 关于"), "{text}");
+            std::fs::read_to_string(project.pages_dir().join("about.orionml")).expect("can read");
+        assert!(text.starts_with("# About"), "{text}");
     }
 
     /// An existing page is not overwritten.
@@ -221,13 +228,13 @@ mod tests {
     fn an_existing_page_is_not_overwritten() {
         let (_dir, project) = scaffold();
         let path = project.pages_dir().join("index.orionml");
-        std::fs::write(&path, "# 我写过了").expect("改得下");
+        std::fs::write(&path, "# I already wrote this").expect("can write");
 
         let message = new(&project, "index").unwrap_err();
         assert!(message.contains("index"), "{message}");
         assert_eq!(
-            std::fs::read_to_string(&path).expect("读得动"),
-            "# 我写过了"
+            std::fs::read_to_string(&path).expect("can read"),
+            "# I already wrote this"
         );
     }
 
@@ -235,17 +242,20 @@ mod tests {
     #[test]
     fn a_page_name_may_not_climb_out_of_pages() {
         for name in [
-            "../逃出",
-            "指南/../../逃出",
+            "../escape",
+            "guides/../../escape",
             "",
             "   ",
-            "指南//入门",
-            "./入门",
+            "guides//getting-started",
+            "./getting-started",
         ] {
-            assert!(check(name).is_err(), "{name:?} 不该被接受");
+            assert!(check(name).is_err(), "{name:?} should not be accepted");
         }
-        assert_eq!(check(" 指南/入门 ").unwrap(), "指南/入门");
-        assert_eq!(check("入门").unwrap(), "入门");
+        assert_eq!(
+            check(" guides/getting-started ").unwrap(),
+            "guides/getting-started"
+        );
+        assert_eq!(check("getting-started").unwrap(), "getting-started");
     }
 
     /// Windows reserved names must be rejected here — by the time `Site::collect`
@@ -253,12 +263,12 @@ mod tests {
     #[test]
     fn a_reserved_page_name_is_refused_before_a_file_exists() {
         let (_dir, project) = scaffold();
-        for name in ["CON", "指南/COM1", "NUL.txt"] {
+        for name in ["CON", "guides/COM1", "NUL.txt"] {
             let message = new(&project, name).unwrap_err();
-            assert!(message.contains("保留名"), "{name}: {message}");
+            assert!(message.contains("reserved name"), "{name}: {message}");
             assert!(
                 !project.pages_dir().join(name).exists(),
-                "{name} 不该留下文件"
+                "{name} should not leave a file behind"
             );
         }
     }
@@ -267,16 +277,16 @@ mod tests {
     /// the path in the error so the author doesn't have to guess.
     #[test]
     fn a_missing_pages_directory_says_where_it_looked() {
-        let dir = tempfile::tempdir().expect("造得出临时目录");
+        let dir = tempfile::tempdir().expect("can create temp directory");
         std::fs::write(
             dir.path().join("oriondocs.toml"),
-            "site_name = \"甲\"\npages_dir = \"根本没有这个\"\ntemplates_dir = \"templates\"\nbuild_dir = \"build\"\nindex = \"index\"\n",
+            "site_name = \"Alpha\"\npages_dir = \"does-not-exist\"\ntemplates_dir = \"templates\"\nbuild_dir = \"build\"\nindex = \"index\"\n",
         )
-        .expect("写得下");
-        let project = Project::load(dir.path()).expect("读得动");
+        .expect("can write down");
+        let project = Project::load(dir.path()).expect("can read");
 
-        let message = new(&project, "甲").unwrap_err();
-        assert!(message.contains("根本没有这个"), "{message}");
+        let message = new(&project, "Alpha").unwrap_err();
+        assert!(message.contains("does-not-exist"), "{message}");
     }
 
     /// Argument parsing: the page name for `new` is required.
@@ -284,14 +294,15 @@ mod tests {
     fn new_parses_its_page_name() {
         use crate::cli::options::{Cli, Command};
         use clap::Parser;
-        let cli = Cli::try_parse_from(["orionml", "new", "指南/入门"]).expect("该行");
+        let cli = Cli::try_parse_from(["orionml", "new", "guides/getting-started"])
+            .expect("should parse");
         assert!(matches!(
             cli.command,
             Command::New(New {
                 name,
                 title: None,
                 ..
-            }) if name == "指南/入门"
+            }) if name == "guides/getting-started"
         ));
     }
 }

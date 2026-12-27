@@ -55,8 +55,8 @@ const MAX_PORT_PROBES: u16 = 100;
 /// port actually used (`None` when the port is unchanged or 0 was requested).
 fn bind_listener(host: &str, port: u16) -> Result<(TcpListener, Option<u16>), String> {
     if port == 0 {
-        let listener =
-            TcpListener::bind((host, 0)).map_err(|error| format!("{host}:0 上起不来：{error}"))?;
+        let listener = TcpListener::bind((host, 0))
+            .map_err(|error| format!("cannot bind {host}:0: {error}"))?;
         return Ok((listener, None));
     }
     let last = port.saturating_add(MAX_PORT_PROBES);
@@ -70,13 +70,13 @@ fn bind_listener(host: &str, port: u16) -> Result<(TcpListener, Option<u16>), St
             Err(error) if error.kind() == ErrorKind::AddrInUse => {
                 last_error = Some(error);
             }
-            Err(error) => return Err(format!("{host}:{candidate} 上起不来：{error}")),
+            Err(error) => return Err(format!("cannot bind {host}:{candidate}: {error}")),
         }
     }
     Err(format!(
-        "{host}:{port} 起不来：端口 {port}..={last} 都被占用了{}",
+        "{host}:{port} cannot bind: ports {port}..={last} are all in use{}",
         last_error
-            .map(|error| format!("（{error}）"))
+            .map(|error| format!(" ({error})"))
             .unwrap_or_default()
     ))
 }
@@ -90,14 +90,14 @@ pub fn run(options: &Serve) -> Result<(), String> {
     let address = http::address_of(&listener);
     if let Some(port) = probed {
         warn!(
-            "端口 {} 已被占用，改用 {address}（端口 {port}）",
+            "Port {} is already in use; using {address} (port {port}) instead",
             options.port
         );
     }
     if !matches!(options.host.as_str(), "127.0.0.1" | "localhost" | "::1") {
         warn!(
-            "serve 是本地预览服务器，没有认证与访问控制；\
-             绑在 {} 上会让同一网络里的人读到整个站点",
+            "serve is a local preview server with no authentication or access control; \
+             binding to {} lets others on the same network read the entire site",
             options.host
         );
     }
@@ -112,9 +112,9 @@ pub fn run(options: &Serve) -> Result<(), String> {
     let for_root = root.clone();
     std::thread::spawn(move || http::serve(listener, for_root, for_server));
 
-    info!("站点在 http://{address}/ （Ctrl-C 停）");
-    info!("出到 {}", shown(&cache));
-    debug!(turn = 0, cache = %cache.display(), "预览开始");
+    info!("Site at http://{address}/ (Ctrl-C to stop)");
+    info!("Output to {}", shown(&cache));
+    debug!(turn = 0, cache = %cache.display(), "preview started");
 
     // Watched: pages, templates, config, plus the files named in config
     let mut watch = Watch::new(watched(&project));
@@ -139,18 +139,21 @@ pub fn run(options: &Serve) -> Result<(), String> {
         if !watch.settle(SETTLE) {
             // Something keeps writing: don't stay stuck here; build once and keep watching next
             // round
-            debug!("等满 {} 毫秒还没稳下来，先出一趟", SETTLE.as_millis());
+            debug!(
+                "did not settle after {} ms; building anyway",
+                SETTLE.as_millis()
+            );
         }
         let Some(changed) = watch.diff() else {
             continue;
         };
         info!(
-            "改动了 {} —— 重出",
+            "changed {} — rebuilding",
             changed
                 .iter()
                 .map(|one| one.display().to_string())
                 .collect::<Vec<_>>()
-                .join("、")
+                .join(", ")
         );
         turn += 1;
         rebuild(&project, &options, &cache, &root, &generation, turn);

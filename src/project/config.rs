@@ -227,7 +227,7 @@ impl Default for Config {
 }
 
 fn default_site_name() -> String {
-    "我的站点".to_string()
+    "My Site".to_string()
 }
 
 fn default_pages_dir() -> PathBuf {
@@ -267,21 +267,21 @@ impl Config {
     pub fn load(root: &Path) -> Result<Config, String> {
         let path = root.join(FILE_NAME);
         let meta = std::fs::symlink_metadata(&path)
-            .map_err(|error| format!("读不了 {}：{error}", path.display()))?;
+            .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
         if meta.file_type().is_symlink() {
             return Err(format!(
-                "{} 是符号链接；项目配置必须在项目目录里，不从外面读",
+                "{} is a symlink; the project config must live in the project directory, not be read from outside",
                 path.display()
             ));
         }
         let text = std::fs::read_to_string(&path)
-            .map_err(|error| format!("读不了 {}：{error}", path.display()))?;
+            .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
         let mut config: Config = toml::from_str(&text)
-            .map_err(|error| format!("{} 里写错了：\n{error}", path.display()))?;
+            .map_err(|error| format!("error in {}:\n{error}", path.display()))?;
         config.normalize();
         config.check()?;
         config.check_paths(root)?;
-        debug!(path = %path.display(), site = %config.site_name, "配置已校验");
+        debug!(path = %path.display(), site = %config.site_name, "config validated");
         Ok(config)
     }
 
@@ -353,31 +353,31 @@ impl Config {
     pub fn check(&self) -> Result<(), String> {
         // Required fields cannot be empty
         if self.site_name.trim().is_empty() {
-            return Err("site_name 不能为空".to_string());
+            return Err("site_name cannot be empty".to_string());
         }
         if self.pages_dir.as_os_str().is_empty() {
-            return Err("pages_dir 不能为空".to_string());
+            return Err("pages_dir cannot be empty".to_string());
         }
         if self.templates_dir.as_os_str().is_empty() {
-            return Err("templates_dir 不能为空".to_string());
+            return Err("templates_dir cannot be empty".to_string());
         }
         if self.build_dir.as_os_str().is_empty() {
-            return Err("build_dir 不能为空".to_string());
+            return Err("build_dir cannot be empty".to_string());
         }
         if self.index.trim().is_empty() {
-            return Err("index 不能为空：它是首页的页键".to_string());
+            return Err("index cannot be empty: it is the home page's page key".to_string());
         }
         crate::project::site::check_key(self.index.trim())
-            .map_err(|why| format!("index：{why}"))?;
+            .map_err(|why| format!("index: {why}"))?;
         if self.max_template_depth == 0 {
-            return Err("max_template_depth 至少是 1".to_string());
+            return Err("max_template_depth must be at least 1".to_string());
         }
 
         // For optional fields, an empty string equals omission: handle empty strings as None uniformly
         // when used; here we only do format validation
         if !THEMES.contains(&self.theme.as_str()) {
             return Err(format!(
-                "theme 只能是 system、light 或 dark，写成了「{}」",
+                "theme must be system, light, or dark, got \"{}\"",
                 self.theme
             ));
         }
@@ -387,8 +387,8 @@ impl Config {
         // A bad value would show up across the whole site's header, so the error belongs here, not halfway through rendering
         if crate::support::color::Color::parse(&self.theme_color).is_none() {
             return Err(format!(
-                "theme_color 得是十六进制颜色，如 \"#2f6fd0\"（#rgb 与 #rrggbb 都行），\
-                 写成了「{}」",
+                "theme_color must be a hex color such as \"#2f6fd0\" (#rgb and #rrggbb are both accepted), \
+                 got \"{}\"",
                 self.theme_color
             ));
         }
@@ -401,7 +401,7 @@ impl Config {
                 && !trimmed.starts_with("https://")
             {
                 return Err(format!(
-                    "base_url 要以 http:// 或 https:// 开头，写成了「{trimmed}」"
+                    "base_url must start with http:// or https://, got \"{trimmed}\""
                 ));
             }
         }
@@ -430,41 +430,43 @@ fn check_interwiki(interwiki: &BTreeMap<String, String>) -> Result<(), String> {
     for (namespace, template) in interwiki {
         let trimmed = namespace.trim();
         if trimmed.is_empty() {
-            return Err("interwiki 的命名空间不能为空".to_string());
+            return Err("interwiki namespace cannot be empty".to_string());
         }
         if trimmed != namespace {
-            return Err(format!("interwiki 的命名空间前后不能有空白：{namespace:?}"));
+            return Err(format!(
+                "interwiki namespace cannot have leading or trailing whitespace: {namespace:?}"
+            ));
         }
         if trimmed.contains(':')
             || trimmed.chars().any(char::is_whitespace)
             || trimmed.chars().any(char::is_control)
         {
             return Err(format!(
-                "interwiki 的命名空间「{namespace}」不能包含冒号、空白或控制字符"
+                "interwiki namespace \"{namespace}\" cannot contain colons, whitespace, or control characters"
             ));
         }
         if trimmed.eq_ignore_ascii_case("template") {
-            return Err("interwiki 不能使用保留命名空间 template".to_string());
+            return Err("interwiki cannot use the reserved namespace template".to_string());
         }
         let lower = trimmed.to_lowercase();
         if let Some(previous) = seen.insert(lower, trimmed) {
             return Err(format!(
-                "interwiki 的命名空间重复（不区分大小写）：{previous} 与 {trimmed}"
+                "duplicate interwiki namespace (case-insensitive): {previous} and {trimmed}"
             ));
         }
         let url = template.trim();
         if url.is_empty() {
-            return Err(format!("interwiki 的「{namespace}」地址不能为空"));
+            return Err(format!("interwiki \"{namespace}\" URL cannot be empty"));
         }
         let lower_url = url.to_ascii_lowercase();
         if !lower_url.starts_with("http://") && !lower_url.starts_with("https://") {
             return Err(format!(
-                "interwiki 的「{namespace}」地址要以 http:// 或 https:// 开头，写成了「{url}」"
+                "interwiki \"{namespace}\" URL must start with http:// or https://, got \"{url}\""
             ));
         }
         if url.chars().any(|ch| ch.is_whitespace() || ch.is_control()) {
             return Err(format!(
-                "interwiki 的「{namespace}」地址里不能有空白或控制字符"
+                "interwiki \"{namespace}\" URL cannot contain whitespace or control characters"
             ));
         }
     }
@@ -478,45 +480,51 @@ fn check_nav(entries: &[NavEntry]) -> Result<(), String> {
             NavEntry::SameName(label) => {
                 if label.trim().is_empty() {
                     return Err(
-                        "nav 里有一项是空的 —— 写 `{ \"首页\" = \"index\" }` 那样".to_string()
+                        "an entry in nav is empty — write it like `{ \"Home\" = \"index\" }`"
+                            .to_string(),
                     );
                 }
             }
             NavEntry::Named(map) => {
                 if map.len() != 1 {
                     return Err(format!(
-                        "nav 里的单项表只能写一项（显示文字 → 站内页的键），写成了 {map:?}"
+                        "a single-entry table in nav must contain exactly one entry (display text → site page key), got {map:?}"
                     ));
                 }
-                let (label, key) = map.iter().next().expect("上面刚验过只有一项");
+                let (label, key) = map
+                    .iter()
+                    .next()
+                    .expect("we just verified there is only one entry above");
                 if label.trim().is_empty() || key.trim().is_empty() {
-                    return Err(format!("nav 里的 {label:?} → {key:?} 有一头是空的"));
+                    return Err(format!(
+                        "in nav, either side of {label:?} → {key:?} is empty"
+                    ));
                 }
             }
             NavEntry::Node(node) => {
                 if node.label.trim().is_empty() {
-                    return Err("nav 里有一个菜单项没写 label".to_string());
+                    return Err("a nav menu item is missing its label".to_string());
                 }
                 if let Some(page) = &node.page
                     && page.trim().is_empty()
                 {
-                    return Err(format!("nav 里的 {:?} 的 page 是空的", node.label));
+                    return Err(format!("the page of {:?} in nav is empty", node.label));
                 }
                 if node.page.is_none() && node.children.is_empty() {
                     return Err(format!(
-                        "nav 里的 {:?} 既没有 page 也没有 children —— 它不会指向任何页",
+                        "the {:?} in nav has neither page nor children — it points to no page",
                         node.label
                     ));
                 }
                 if let Some(overview) = &node.overview {
                     if node.page.is_none() || node.children.is_empty() {
                         return Err(format!(
-                            "nav 里的 {:?} 的 overview 只能和 page 与 children 一起用",
+                            "the overview of {:?} in nav can only be used with both page and children",
                             node.label
                         ));
                     }
                     if overview.trim().is_empty() {
-                        return Err(format!("nav 里的 {:?} 的 overview 是空的", node.label));
+                        return Err(format!("the overview of {:?} in nav is empty", node.label));
                     }
                 }
                 check_nav(&node.children)?;
@@ -539,14 +547,16 @@ mod tests {
         let text = SITE
             .get_file(FILE_NAME)
             .and_then(File::contents_utf8)
-            .expect("站点模板里有 oriondocs.toml");
+            .expect("the site template contains oriondocs.toml");
         // The skeleton carries a site-name placeholder (which init replaces), and is itself a valid config
-        let filled = text.replace(crate::project::SITE_NAME_TOKEN, "我的站点");
-        let mut config: Config = toml::from_str(&filled).expect("骨架配置该能被解析");
+        let filled = text.replace(crate::project::SITE_NAME_TOKEN, "My Site");
+        let mut config: Config = toml::from_str(&filled).expect("the skeleton config should parse");
         config.normalize();
-        config.check().expect("骨架自己该是份好配置");
+        config
+            .check()
+            .expect("the skeleton itself should be a valid config");
 
-        assert_eq!(config.site_name, "我的站点");
+        assert_eq!(config.site_name, "My Site");
         assert_eq!(config.pages_dir, PathBuf::from("pages"));
         assert_eq!(config.templates_dir, PathBuf::from("templates"));
         assert_eq!(config.build_dir, PathBuf::from("build"));
@@ -568,12 +578,12 @@ mod tests {
         let config: Config = toml::from_str(&format!(
             "{base}\n[interwiki]\nwikipedia = \"https://en.wikipedia.org/wiki/$1\"\n"
         ))
-        .expect("该解析得动");
+        .expect("should parse");
         assert_eq!(
             config.interwiki.get("wikipedia").map(String::as_str),
             Some("https://en.wikipedia.org/wiki/$1")
         );
-        config.check().expect("合法的跨站链接表该通过");
+        config.check().expect("a valid interwiki table should pass");
 
         for (namespace, url) in [
             ("", "https://example.com/$1"),
@@ -584,38 +594,44 @@ mod tests {
             ("w", "javascript:alert(1)"),
             ("w", "https://example.com/a b"),
         ] {
-            let mut config: Config = toml::from_str(base).expect("能解析");
+            let mut config: Config = toml::from_str(base).expect("should parse");
             config
                 .interwiki
                 .insert(namespace.to_string(), url.to_string());
-            let error = config.check().expect_err("坏的跨站链接项该被拒绝");
+            let error = config
+                .check()
+                .expect_err("a bad interwiki entry should be rejected");
             assert!(error.contains("interwiki"), "{error}");
         }
 
-        let mut config: Config = toml::from_str(base).expect("能解析");
+        let mut config: Config = toml::from_str(base).expect("should parse");
         config
             .interwiki
             .insert("W".to_string(), "https://a/$1".to_string());
         config
             .interwiki
             .insert("w".to_string(), "https://b/$1".to_string());
-        let error = config.check().expect_err("大小写重复该被拒绝");
-        assert!(error.contains("重复"), "{error}");
+        let error = config
+            .check()
+            .expect_err("case-insensitive duplicate should be rejected");
+        assert!(error.contains("duplicate"), "{error}");
     }
 
     /// Template nesting limit defaults to 64; writing 0 is a config error, not "unlimited"
     #[test]
     fn max_template_depth_defaults_to_64_and_refuses_zero() {
-        let base = "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\n";
-        let mut config: Config = toml::from_str(base).expect("能解析");
+        let base = "site_name = \"A\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\n";
+        let mut config: Config = toml::from_str(base).expect("should parse");
         config.normalize();
-        config.check().expect("默认值该是好配置");
+        config
+            .check()
+            .expect("the default should be a valid config");
         assert_eq!(config.max_template_depth, 64);
 
-        let mut zero: Config =
-            toml::from_str(&format!("{base}max_template_depth = 0\n")).expect("结构上能解析");
+        let mut zero: Config = toml::from_str(&format!("{base}max_template_depth = 0\n"))
+            .expect("should parse structurally");
         zero.normalize();
-        let error = zero.check().expect_err("0 该被拒绝");
+        let error = zero.check().expect_err("0 should be rejected");
         assert!(error.contains("max_template_depth"), "{error}");
     }
 
@@ -623,32 +639,30 @@ mod tests {
     #[test]
     fn index_is_required_and_checked() {
         let base =
-            "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\n";
-        let error = toml::from_str::<Config>(base).expect_err("缺 index 该报错");
+            "site_name = \"A\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\n";
+        let error = toml::from_str::<Config>(base).expect_err("missing index should error");
         assert!(error.to_string().contains("index"), "{error}");
 
         for bad in ["", "../x", "a/../b"] {
-            let mut config: Config =
-                toml::from_str(&format!("{base}index = \"{bad}\"\n")).expect("结构上能解析");
+            let mut config: Config = toml::from_str(&format!("{base}index = \"{bad}\"\n"))
+                .expect("should parse structurally");
             config.normalize();
-            let error = config.check().expect_err("坏 index 该被拒绝");
-            assert!(
-                error.contains("index") || error.contains("页面键"),
-                "{error}"
-            );
+            let error = config.check().expect_err("a bad index should be rejected");
+            assert!(error.contains("index"), "{error}");
         }
 
-        let mut good: Config =
-            toml::from_str(&format!("{base}index = \"指南/首页\"\n")).expect("结构上能解析");
+        let mut good: Config = toml::from_str(&format!("{base}index = \"guide/home\"\n"))
+            .expect("should parse structurally");
         good.normalize();
-        good.check().expect("嵌套键该被接受");
-        assert_eq!(good.index, "指南/首页");
+        good.check().expect("nested key should be accepted");
+        assert_eq!(good.index, "guide/home");
     }
 
     /// An empty file is no longer a valid config: required fields are missing, and that should be reported at parse time
     #[test]
     fn an_empty_file_is_missing_required_fields() {
-        let error = toml::from_str::<Config>("").expect_err("空的该报缺必填项");
+        let error = toml::from_str::<Config>("")
+            .expect_err("an empty file should report missing required fields");
         let message = error.to_string();
         assert!(message.contains("site_name"), "{message}");
     }
@@ -656,7 +670,7 @@ mod tests {
     /// A misspelled key must be reported at **parse time** — silently using a default leads to "the directory is empty"
     #[test]
     fn a_misspelled_key_is_refused() {
-        let error = toml::from_str::<Config>("page_dir = \"pages\"").expect_err("本该报错");
+        let error = toml::from_str::<Config>("page_dir = \"pages\"").expect_err("should error");
         assert!(error.to_string().contains("page_dir"), "{error}");
     }
 
@@ -670,25 +684,27 @@ mod tests {
             ),
             (
                 "pages_dir",
-                "site_name = \"甲\"\npages_dir = \"\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\n",
+                "site_name = \"A\"\npages_dir = \"\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\n",
             ),
             (
                 "templates_dir",
-                "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"\"\nbuild_dir = \"b\"\nindex = \"index\"\n",
+                "site_name = \"A\"\npages_dir = \"p\"\ntemplates_dir = \"\"\nbuild_dir = \"b\"\nindex = \"index\"\n",
             ),
             (
                 "build_dir",
-                "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"\"\nindex = \"index\"\n",
+                "site_name = \"A\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"\"\nindex = \"index\"\n",
             ),
             (
                 "index",
-                "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"\"\n",
+                "site_name = \"A\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"\"\n",
             ),
         ] {
-            let mut config: Config = toml::from_str(text).expect("结构上能解析");
+            let mut config: Config = toml::from_str(text).expect("should parse structurally");
             config.normalize();
-            let error = config.check().expect_err("空必填项该被拒绝");
-            assert!(error.contains(field), "{field} 没被点名：{error}");
+            let error = config
+                .check()
+                .expect_err("an empty required field should be rejected");
+            assert!(error.contains(field), "{field} was not named: {error}");
         }
     }
 
@@ -696,9 +712,9 @@ mod tests {
     #[test]
     fn empty_optional_strings_become_none() {
         let mut config: Config = toml::from_str(
-            "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\nsite_description = \"\"\nlang = \"\"\nbase_url = \"\"\nrepo_url = \"\"\nfooter = \"\"\ntoc = \"\"\nfavicon = \"\"\nlogo = \"\"\noverride_dir = \"\"\n",
+            "site_name = \"A\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\nsite_description = \"\"\nlang = \"\"\nbase_url = \"\"\nrepo_url = \"\"\nfooter = \"\"\ntoc = \"\"\nfavicon = \"\"\nlogo = \"\"\noverride_dir = \"\"\n",
         )
-        .expect("能解析");
+        .expect("should parse");
         config.normalize();
         assert_eq!(config.site_description, None);
         assert_eq!(config.lang, None);
@@ -715,18 +731,18 @@ mod tests {
     #[test]
     fn theme_only_takes_system_light_or_dark() {
         let mut config: Config = toml::from_str(
-            "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\n",
+            "site_name = \"A\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\n",
         )
-        .expect("能解析");
+        .expect("should parse");
         config.normalize();
         assert_eq!(config.theme, "system");
 
         for theme in ["system", "light", "dark"] {
             config.theme = theme.to_string();
-            assert!(config.check().is_ok(), "{theme} 该是好的");
+            assert!(config.check().is_ok(), "{theme} should be valid");
         }
         config.theme = "blue".to_string();
-        let error = config.check().expect_err("blue 本该报错");
+        let error = config.check().expect_err("blue should error");
         for value in ["system", "light", "dark"] {
             assert!(error.contains(value), "{error}");
         }
@@ -736,19 +752,19 @@ mod tests {
     #[test]
     fn theme_color_defaults_and_only_takes_hex() {
         let mut config: Config = toml::from_str(
-            "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\n",
+            "site_name = \"A\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\n",
         )
-        .expect("能解析");
+        .expect("should parse");
         config.normalize();
         assert_eq!(config.theme_color, "#2f6fd0");
 
         for good in ["#2f6fd0", "#F0C", " #2f6fd0 "] {
             config.theme_color = good.to_string();
-            assert!(config.check().is_ok(), "「{good}」该是好的");
+            assert!(config.check().is_ok(), "\"{good}\" should be valid");
         }
         for bad in ["red", "rgb(1,2,3)", "#12345", "#12345678", " onload=\"x"] {
             config.theme_color = bad.to_string();
-            let error = config.check().expect_err("「{bad}」本该报错");
+            let error = config.check().expect_err("\"{bad}\" should error");
             assert!(error.contains("theme_color"), "{error}");
         }
     }
@@ -757,18 +773,18 @@ mod tests {
     #[test]
     fn base_url_takes_http_or_https() {
         let mut config: Config = toml::from_str(
-            "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\n",
+            "site_name = \"A\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\n",
         )
-        .expect("能解析");
+        .expect("should parse");
         config.normalize();
 
         for bad in ["ftp://x/", "/repo/"] {
             config.base_url = Some(bad.to_string());
-            assert!(config.check().is_err(), "{bad} 该被拒绝");
+            assert!(config.check().is_err(), "{bad} should be rejected");
         }
         for good in ["https://x.github.io/repo/", "http://127.0.0.1:8080/"] {
             config.base_url = Some(good.to_string());
-            assert!(config.check().is_ok(), "{good} 该被接受");
+            assert!(config.check().is_ok(), "{good} should be accepted");
         }
         // Omitted or an empty string should both pass (an empty string becomes None after normalization)
         config.base_url = None;
@@ -780,38 +796,41 @@ mod tests {
     fn nav_accepts_both_shapes_and_refuses_bad_ones() {
         let config: Config = toml::from_str(
             r#"
-site_name = "甲"
+site_name = "A"
 pages_dir = "p"
 templates_dir = "t"
 build_dir = "b"
 index = "index"
-nav = ["首页", { "指南" = "指南/入门" }]
+nav = ["Home", { "Guide" = "guide/getting-started" }]
 "#,
         )
-        .expect("该解析得动");
+        .expect("should parse");
         assert_eq!(config.nav.len(), 2);
-        assert_eq!(config.nav[0], NavEntry::SameName("首页".to_string()));
+        assert_eq!(config.nav[0], NavEntry::SameName("Home".to_string()));
         assert_eq!(
             config.nav[1],
             NavEntry::Named(BTreeMap::from([(
-                "指南".to_string(),
-                "指南/入门".to_string()
+                "Guide".to_string(),
+                "guide/getting-started".to_string()
             )]))
         );
 
         // A single-entry table with two entries — it parses (it is a table, after all), but check should report it
         let mut config: Config = toml::from_str(
-            "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\nnav = [{ \"甲\" = \"a\", \"乙\" = \"b\" }]\n",
+            "site_name = \"A\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\nnav = [{ \"A\" = \"a\", \"B\" = \"b\" }]\n",
         )
-        .expect("表里多少项都能解析");
+        .expect("a table with any number of entries parses");
         config.normalize();
-        assert!(config.check().is_err(), "多项表不该被接受");
+        assert!(
+            config.check().is_err(),
+            "a multi-entry table should not be accepted"
+        );
 
         // Empty display text is also a config error
         let mut config: Config = toml::from_str(
-            "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\nnav = [\"   \"]\n",
+            "site_name = \"A\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\nnav = [\"   \"]\n",
         )
-        .expect("能解析");
+        .expect("should parse");
         config.normalize();
         assert!(config.check().is_err());
     }
@@ -821,61 +840,61 @@ nav = ["首页", { "指南" = "指南/入门" }]
     fn nav_accepts_nested_menus_and_checks_their_shape() {
         let config: Config = toml::from_str(
             r#"
-site_name = "甲"
+site_name = "A"
 pages_dir = "p"
 templates_dir = "t"
 build_dir = "b"
 index = "index"
 nav = [
-  { label = "首页", page = "index" },
-  { label = "指南", page = "指南/入门", overview = "总览", children = [
-    { label = "安装", page = "指南/安装" },
-    { label = "进阶", children = [
-      { label = "插件", page = "指南/插件" },
+  { label = "Home", page = "index" },
+  { label = "Guide", page = "guide/getting-started", overview = "Overview", children = [
+    { label = "Install", page = "guide/install" },
+    { label = "Advanced", children = [
+      { label = "Plugin", page = "guide/plugin" },
     ] },
   ] },
 ]
 "#,
         )
-        .expect("该解析得动");
-        assert!(config.check().is_ok(), "嵌套菜单该通过");
+        .expect("should parse");
+        assert!(config.check().is_ok(), "nested menus should pass");
         assert_eq!(config.nav.len(), 2);
         let NavEntry::Node(guide) = &config.nav[1] else {
-            panic!("第二项该是菜单节点");
+            panic!("the second entry should be a menu node");
         };
-        assert_eq!(guide.label, "指南");
-        assert_eq!(guide.page.as_deref(), Some("指南/入门"));
-        assert_eq!(guide.overview.as_deref(), Some("总览"));
+        assert_eq!(guide.label, "Guide");
+        assert_eq!(guide.page.as_deref(), Some("guide/getting-started"));
+        assert_eq!(guide.overview.as_deref(), Some("Overview"));
         assert_eq!(guide.children.len(), 2);
         let NavEntry::Node(advanced) = &guide.children[1] else {
-            panic!("进阶该是子菜单节点");
+            panic!("Advanced should be a submenu node");
         };
         let NavEntry::Node(plugin) = &advanced.children[0] else {
-            panic!("插件该是叶子节点");
+            panic!("Plugin should be a leaf node");
         };
-        assert_eq!(plugin.label, "插件");
+        assert_eq!(plugin.label, "Plugin");
 
         // Only a label, with neither page nor children: it would not appear anywhere
         let mut bad: Config = toml::from_str(
-            "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\nnav = [{ label = \"空\" }]\n",
+            "site_name = \"A\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\nnav = [{ label = \"Empty\" }]\n",
         )
-        .expect("能解析");
+        .expect("should parse");
         bad.normalize();
         assert!(bad.check().is_err());
 
         // overview is only valid when page + children are used together
         let mut bad: Config = toml::from_str(
-            "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\nnav = [{ label = \"甲\", page = \"a\", overview = \"总览\" }]\n",
+            "site_name = \"A\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\nnav = [{ label = \"A\", page = \"a\", overview = \"Overview\" }]\n",
         )
-        .expect("能解析");
+        .expect("should parse");
         bad.normalize();
         assert!(bad.check().is_err());
 
         // An empty page is also an error
         let mut bad: Config = toml::from_str(
-            "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\nnav = [{ label = \"甲\", page = \"   \" }]\n",
+            "site_name = \"A\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\nnav = [{ label = \"A\", page = \"   \" }]\n",
         )
-        .expect("能解析");
+        .expect("should parse");
         bad.normalize();
         assert!(bad.check().is_err());
     }
@@ -884,9 +903,9 @@ nav = [
     #[test]
     fn toc_defaults_to_none() {
         let mut config: Config = toml::from_str(
-            "site_name = \"甲\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\n",
+            "site_name = \"A\"\npages_dir = \"p\"\ntemplates_dir = \"t\"\nbuild_dir = \"b\"\nindex = \"index\"\n",
         )
-        .expect("能解析");
+        .expect("should parse");
         config.normalize();
         assert_eq!(config.toc, None);
         assert!(config.check().is_ok());

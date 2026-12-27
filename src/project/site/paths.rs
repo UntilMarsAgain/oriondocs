@@ -33,28 +33,28 @@ pub(super) fn strip_suffix(text: &str) -> &str {
 /// the two platforms. Reject it uniformly here.
 pub fn check_key(key: &str) -> Result<(), String> {
     if key.is_empty() {
-        return Err("页面键不能为空".to_string());
+        return Err("page key cannot be empty".to_string());
     }
     for segment in key.split('/') {
         if segment.is_empty() || segment == "." || segment == ".." {
             return Err(format!(
-                "页面键「{key}」里有一段不是页名（空段、`.` 或 `..`）"
+                "page key \"{key}\" contains a segment that is not a page name (empty segment, `.`, or `..`)"
             ));
         }
         if segment.contains('\\') {
             return Err(format!(
-                "页面键「{key}」里不能有反斜杠 —— 目录层级用 `/` 写"
+                "page key \"{key}\" must not contain backslashes -- use `/` for directory levels"
             ));
         }
         if segment.chars().any(char::is_control) {
-            return Err(format!("页面键「{key}」里有控制字符"));
+            return Err(format!("page key \"{key}\" contains a control character"));
         }
         // These names cannot be used as file/directory names on Windows. Sites usually need to
         // build cross-platform, so reject them on every platform instead of waiting until it
         // blows up on Windows.
         if windows_reserved(segment) {
             return Err(format!(
-                "页面键「{key}」里的「{segment}」是 Windows 保留名，换个名字"
+                "segment \"{segment}\" in page key \"{key}\" is a Windows reserved name; choose another name"
             ));
         }
     }

@@ -9,14 +9,14 @@ use super::temp::{preview_name, temp_dir};
 
 /// A project (the scaffold created by `init`)
 fn scaffold() -> (tempfile::TempDir, Project) {
-    let dir = tempfile::tempdir().expect("造得出临时目录");
-    let root = dir.path().join("站点");
+    let dir = tempfile::tempdir().expect("can create a temp directory");
+    let root = dir.path().join("site");
     crate::project::init::run(&crate::cli::options::Init {
         dir: Some(root.clone()),
-        name: Some("测试站点".to_string()),
+        name: Some("Test Site".to_string()),
     })
-    .expect("建得出");
-    (dir, Project::load(&root).expect("这是个项目"))
+    .expect("can create");
+    (dir, Project::load(&root).expect("this is a project"))
 }
 
 fn options() -> Build {
@@ -40,12 +40,12 @@ fn a_rebuild_bumps_the_counter_so_browsers_reload() {
 
     rebuild(&project, &options(), &cache, &root, &generation, 0);
     let first = generation.load(Ordering::Relaxed);
-    assert!(first > 0, "出完一趟该加一次");
+    assert!(first > 0, "a finished build should bump the counter once");
 
     rebuild(&project, &options(), &cache, &root, &generation, 1);
     assert!(
         generation.load(Ordering::Relaxed) > first,
-        "第二趟又加了一次"
+        "the second build bumped it again"
     );
 }
 
@@ -66,7 +66,7 @@ fn the_directory_being_served_is_never_wiped_out_from_under_readers() {
     let serving = root.serving();
     assert!(
         serving.join("index.html").is_file(),
-        "头一遍该出得来：{}",
+        "the first build should succeed: {}",
         serving.display()
     );
 
@@ -80,14 +80,17 @@ fn the_directory_being_served_is_never_wiped_out_from_under_readers() {
         .into_iter()
         .map(|one| (one.0, one.1))
         .collect();
-    assert_eq!(before, after, "旧的那一遍被动了 —— 它可能正被人读着");
+    assert_eq!(
+        before, after,
+        "the previous build was modified — it may still be read"
+    );
 
     // The pointer moves to the new build, and the new build is complete
     let moved = root.serving();
-    assert_ne!(moved, serving, "指针该挪到新的一遍上");
+    assert_ne!(moved, serving, "the pointer should move to the new build");
     assert!(
         moved.join("index.html").is_file(),
-        "新的一遍该是完整的：{}",
+        "the new build should be complete: {}",
         moved.display()
     );
 }
@@ -121,17 +124,17 @@ fn walk(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 /// test pins down that moment
 #[test]
 fn settle_waits_out_its_whole_window_before_reporting_stable() {
-    let dir = tempfile::tempdir().expect("造得出临时目录");
-    let path = dir.path().join("页.md");
-    std::fs::write(&path, "# 一").expect("写得下");
+    let dir = tempfile::tempdir().expect("can create a temp directory");
+    let path = dir.path().join("page.md");
+    std::fs::write(&path, "# One").expect("can write");
     let watch = Watch::new(vec![path]);
 
     let started = std::time::Instant::now();
     let stable = watch.settle(SETTLE);
-    assert!(stable, "没人再写，该是稳的");
+    assert!(stable, "nobody is writing anymore; it should be stable");
     assert!(
         started.elapsed() >= SETTLE,
-        "只等了 {:?}，整个窗口都没走完",
+        "only waited {:?}; the whole window was not completed",
         started.elapsed()
     );
 }
@@ -140,9 +143,9 @@ fn settle_waits_out_its_whole_window_before_reporting_stable() {
 /// hanging here
 #[test]
 fn settle_gives_up_instead_of_waiting_forever() {
-    let dir = tempfile::tempdir().expect("造得出临时目录");
-    let path = dir.path().join("页.md");
-    std::fs::write(&path, "# 一").expect("写得下");
+    let dir = tempfile::tempdir().expect("can create a temp directory");
+    let path = dir.path().join("page.md");
+    std::fs::write(&path, "# One").expect("can write");
     let watch = Watch::new(vec![path.clone()]);
 
     // Write every 20 ms, and **make each write a different length** — size alone reveals the
@@ -155,7 +158,7 @@ fn settle_gives_up_instead_of_waiting_forever() {
             let mut size = 1usize;
             while !stop.load(Ordering::Relaxed) {
                 size += 1;
-                let _ = std::fs::write(&path, "改".repeat(size));
+                let _ = std::fs::write(&path, "change".repeat(size));
                 std::thread::sleep(Duration::from_millis(20));
             }
         })
@@ -164,11 +167,14 @@ fn settle_gives_up_instead_of_waiting_forever() {
     let started = std::time::Instant::now();
     let stable = watch.settle(SETTLE);
     stop.store(true, Ordering::Relaxed);
-    writer.join().expect("写手停得下");
+    writer.join().expect("writer thread stops");
 
-    assert!(!stable, "一直在写，不该报稳");
+    assert!(!stable, "writing continuously; should not report stable");
     // The cap is `limit × 4`: if it hangs, this check would wait forever
-    assert!(started.elapsed() < Duration::from_secs(5), "等太久了");
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "waited too long"
+    );
 }
 
 /// Built pages must actually contain the "refresh on change" script, and **a regular build must
@@ -189,12 +195,12 @@ fn the_reload_script_shows_up_only_under_serve() {
         },
         &project.site_dir(),
     )
-    .expect("出得来");
+    .expect("build succeeds");
 
-    let built = std::fs::read_to_string(project.site_dir().join("index.html")).expect("读得动");
+    let built = std::fs::read_to_string(project.site_dir().join("index.html")).expect("can read");
     assert!(
         !built.contains("__orionml"),
-        "build 的产物不该带那段脚本：{built}"
+        "the build output should not contain the script: {built}"
     );
 
     let preview = project.root.join("preview");
@@ -208,14 +214,14 @@ fn the_reload_script_shows_up_only_under_serve() {
         0,
     );
     let served =
-        std::fs::read_to_string(preview.join(turn_dir(0)).join("index.html")).expect("读得动");
+        std::fs::read_to_string(preview.join(turn_dir(0)).join("index.html")).expect("can read");
     assert!(
         served.contains("__oriondocs/events"),
-        "预览该连着长连接：{served}"
+        "the preview should keep the live connection open: {served}"
     );
     assert!(
         served.contains(r#"data-orionml-runtime="live-reload""#),
-        "长连接脚本也该带环境信息：{served}"
+        "the live-reload script should also carry runtime info: {served}"
     );
     assert!(
         served.contains(r#"data-orionml-version="0.1.0""#),
@@ -227,9 +233,9 @@ fn the_reload_script_shows_up_only_under_serve() {
 #[test]
 fn every_page_gets_the_reload_script() {
     let (_dir, project) = scaffold();
-    let deep = project.pages_dir().join("指南");
-    std::fs::create_dir_all(&deep).expect("建得出");
-    std::fs::write(deep.join("安装.orionml"), "# 安装\n").expect("写得下");
+    let deep = project.pages_dir().join("guide");
+    std::fs::create_dir_all(&deep).expect("can create");
+    std::fs::write(deep.join("install.orionml"), "# Install\n").expect("can write");
 
     let preview = project.root.join("preview");
     let root = http::Root::new(preview.join(turn_dir(0)));
@@ -245,10 +251,10 @@ fn every_page_gets_the_reload_script() {
     let pages = pages_of(&preview.join(turn_dir(0)));
     assert!(pages.len() >= 3, "{pages:?}");
     for page in pages {
-        let html = std::fs::read_to_string(&page).expect("读得动");
+        let html = std::fs::read_to_string(&page).expect("can read");
         assert!(
             html.contains("__oriondocs/events"),
-            "{} 没带那段脚本",
+            "{} is missing the script",
             page.display()
         );
     }
@@ -259,16 +265,16 @@ fn every_page_gets_the_reload_script() {
 #[test]
 fn the_watched_paths_cover_everything_a_build_reads() {
     let (_dir, project) = scaffold();
-    std::fs::write(project.root.join("我的.css"), "/* 我的 */").expect("写得下");
-    std::fs::create_dir_all(project.root.join("assets")).expect("建得出");
-    std::fs::write(project.root.join("assets/icon.svg"), "<svg/>").expect("写得下");
+    std::fs::write(project.root.join("my.css"), "/* mine */").expect("can write");
+    std::fs::create_dir_all(project.root.join("assets")).expect("can create");
+    std::fs::write(project.root.join("assets/icon.svg"), "<svg/>").expect("can write");
     std::fs::write(
             project.root.join("oriondocs.toml"),
-            "site_name = \"甲\"\npages_dir = \"pages\"\ntemplates_dir = \"templates\"\nbuild_dir = \"build\"\nindex = \"index\"\nextra_css = [\"我的.css\"]\nfavicon = \"assets/icon.svg\"\n",
+            "site_name = \"Alpha\"\npages_dir = \"pages\"\ntemplates_dir = \"templates\"\nbuild_dir = \"build\"\nindex = \"index\"\nextra_css = [\"my.css\"]\nfavicon = \"assets/icon.svg\"\n",
         )
-        .expect("改得下");
+        .expect("can write");
 
-    let project = Project::load(&project.root).expect("读得动");
+    let project = Project::load(&project.root).expect("can read");
     let listed: Vec<String> = watched(&project)
         .iter()
         .map(|one| one.display().to_string())
@@ -277,12 +283,12 @@ fn the_watched_paths_cover_everything_a_build_reads() {
         "pages",
         "templates",
         "oriondocs.toml",
-        "我的.css",
+        "my.css",
         "assets/icon.svg",
     ] {
         assert!(
             listed.iter().any(|one| one.ends_with(expected)),
-            "没盯着 {expected}：{listed:?}"
+            "not watching {expected}: {listed:?}"
         );
     }
 }
@@ -290,37 +296,40 @@ fn the_watched_paths_cover_everything_a_build_reads() {
 /// A one-character edit, an addition, and a deletion must all be noticed
 #[test]
 fn a_changed_added_or_removed_file_is_all_noticed() {
-    let dir = tempfile::tempdir().expect("造得出临时目录");
+    let dir = tempfile::tempdir().expect("can create a temp directory");
     let pages = dir.path().join("pages");
-    std::fs::create_dir_all(&pages).expect("建得出");
+    std::fs::create_dir_all(&pages).expect("can create");
 
     let mut watch = Watch::new(vec![pages.clone()]);
-    assert!(watch.diff().is_none(), "一开始没有改动");
+    assert!(watch.diff().is_none(), "no changes at first");
 
-    let page = pages.join("甲.orionml");
-    std::fs::write(&page, "一").expect("写得下");
-    assert!(watch.diff().is_some(), "新增没被认出来");
+    let page = pages.join("a.orionml");
+    std::fs::write(&page, "one").expect("can write");
+    assert!(watch.diff().is_some(), "addition was not detected");
 
-    std::fs::write(&page, "改过了").expect("写得下");
-    assert!(watch.diff().is_some(), "改动没被认出来");
+    std::fs::write(&page, "changed").expect("can write");
+    assert!(watch.diff().is_some(), "modification was not detected");
 
-    std::fs::remove_file(&page).expect("删得掉");
-    assert!(watch.diff().is_some(), "删除没被认出来");
-    assert!(watch.diff().is_none(), "认过一次就该记下了");
+    std::fs::remove_file(&page).expect("can delete");
+    assert!(watch.diff().is_some(), "deletion was not detected");
+    assert!(
+        watch.diff().is_none(),
+        "once accepted, it should be recorded"
+    );
 }
 
 /// **Which** files were noticed — report them to the author so they know what the tool saw
 #[test]
 fn the_changed_files_are_named() {
-    let dir = tempfile::tempdir().expect("造得出临时目录");
+    let dir = tempfile::tempdir().expect("can create a temp directory");
     let pages = dir.path().join("pages");
-    std::fs::create_dir_all(&pages).expect("建得出");
+    std::fs::create_dir_all(&pages).expect("can create");
     let mut watch = Watch::new(vec![pages.clone()]);
 
-    std::fs::write(pages.join("甲.orionml"), "一").expect("写得下");
-    std::fs::write(pages.join("乙.orionml"), "二").expect("写得下");
+    std::fs::write(pages.join("a.orionml"), "one").expect("can write");
+    std::fs::write(pages.join("b.orionml"), "two").expect("can write");
 
-    let changed = watch.diff().expect("有改动");
+    let changed = watch.diff().expect("there are changes");
     assert_eq!(changed.len(), 2, "{changed:?}");
     assert!(
         changed
@@ -333,28 +342,32 @@ fn the_changed_files_are_named() {
 /// The preview temp directory is fresh every time — leftovers from the previous run are cleared
 #[test]
 fn the_preview_directory_is_fresh_every_time() {
-    let dir = tempfile::tempdir().expect("造得出临时目录");
-    std::env::set_current_dir(dir.path()).expect("切得进去");
+    let dir = tempfile::tempdir().expect("can create a temp directory");
+    std::env::set_current_dir(dir.path()).expect("can switch into");
     // temp_dir uses the process ID, so this test can only verify "no error + empty directory"
-    let preview = temp_dir().expect("建得出");
+    let preview = temp_dir().expect("can create");
     assert!(preview.is_dir());
     assert!(
         std::fs::read_dir(&preview)
-            .expect("读得动")
+            .expect("can read")
             .next()
             .is_none(),
-        "上一回留下的东西该被清掉"
+        "leftovers from the previous run should be cleared"
     );
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let mode = std::fs::metadata(&preview)
-            .expect("读得动")
+            .expect("can read")
             .permissions()
             .mode();
-        assert_eq!(mode & 0o777, 0o700, "预览目录只该自己可读可写");
+        assert_eq!(
+            mode & 0o777,
+            0o700,
+            "the preview directory should be readable and writable only by its owner"
+        );
     }
-    let again = temp_dir().expect("建得出");
+    let again = temp_dir().expect("can create");
     assert_eq!(preview, again);
 }
 
@@ -365,11 +378,14 @@ fn the_preview_directory_is_fresh_every_time() {
 #[test]
 fn the_preview_directory_name_is_pure_ascii() {
     let name = preview_name();
-    assert!(name.is_ascii(), "目录名不该有非 ASCII 字符：{name}");
+    assert!(
+        name.is_ascii(),
+        "directory name should not contain non-ASCII characters: {name}"
+    );
     assert!(name.starts_with("oriondocs-preview-"), "{name}");
     assert!(
         name.ends_with(&std::process::id().to_string()),
-        "名字该带进程号（两次预览互不相干）：{name}"
+        "name should include the process ID (two previews are independent): {name}"
     );
 }
 
@@ -378,7 +394,10 @@ fn the_preview_directory_name_is_pure_ascii() {
 fn the_turn_directory_name_is_pure_ascii() {
     for turn in [0, 1, 7, 42] {
         let name = turn_dir(turn);
-        assert!(name.is_ascii(), "目录名不该有非 ASCII 字符：{name}");
+        assert!(
+            name.is_ascii(),
+            "directory name should not contain non-ASCII characters: {name}"
+        );
         assert!(name.starts_with("turn-"), "{name}");
     }
 }
@@ -386,13 +405,14 @@ fn the_turn_directory_name_is_pure_ascii() {
 /// When the requested port is busy, probe upward for a free port and return the actual port
 #[test]
 fn a_busy_port_is_skipped_for_a_free_one() {
-    let busy = TcpListener::bind(("127.0.0.1", 0)).expect("先占一个端口");
-    let occupied = busy.local_addr().expect("有地址").port();
+    let busy = TcpListener::bind(("127.0.0.1", 0)).expect("occupy a port first");
+    let occupied = busy.local_addr().expect("has an address").port();
     if occupied == u16::MAX {
         return;
     }
-    let (listener, probed) = bind_listener("127.0.0.1", occupied).expect("该探测到空闲端口");
-    let actual = listener.local_addr().expect("有地址").port();
+    let (listener, probed) =
+        bind_listener("127.0.0.1", occupied).expect("should probe and find a free port");
+    let actual = listener.local_addr().expect("has an address").port();
     assert_ne!(actual, occupied);
     assert_eq!(probed, Some(actual));
     assert!(actual > occupied);
@@ -402,7 +422,7 @@ fn a_busy_port_is_skipped_for_a_free_one() {
 /// Port 0 lets the OS pick, without marking it as a "probed port switch"
 #[test]
 fn port_zero_lets_the_os_pick_without_marking_a_probe() {
-    let (listener, probed) = bind_listener("127.0.0.1", 0).expect("系统该挑得出");
+    let (listener, probed) = bind_listener("127.0.0.1", 0).expect("the OS should pick one");
     assert!(probed.is_none());
-    assert_ne!(listener.local_addr().expect("有地址").port(), 0);
+    assert_ne!(listener.local_addr().expect("has an address").port(), 0);
 }

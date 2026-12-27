@@ -8,7 +8,7 @@ use tracing::debug;
 pub(super) fn staging_dir(site_dir: &Path) -> Result<PathBuf, String> {
     let parent = site_dir
         .parent()
-        .ok_or_else(|| format!("site_dir（{}）没有上一级目录", shown(site_dir)))?;
+        .ok_or_else(|| format!("site_dir ({}) has no parent directory", shown(site_dir)))?;
     // Use only ASCII in the name and don't include the output directory name: `build_dir`
     // may be written in Chinese by the user, but the temporary directory isn't shown to
     // anyone, so there's no need for it to become non-ASCII too.
@@ -22,18 +22,21 @@ pub(super) fn staging_dir(site_dir: &Path) -> Result<PathBuf, String> {
 /// so a "failure" never leaves half a site or loses the old site.
 pub(super) fn swap_into_place(staging: &Path, site_dir: &Path) -> Result<(), String> {
     if !staging.is_dir() {
-        return Err(format!("临时产物目录不在（{}）", shown(staging)));
+        return Err(format!(
+            "staging output directory does not exist ({})",
+            shown(staging)
+        ));
     }
     let parent = site_dir
         .parent()
-        .ok_or_else(|| format!("site_dir（{}）没有上一级目录", shown(site_dir)))?;
+        .ok_or_else(|| format!("site_dir ({}) has no parent directory", shown(site_dir)))?;
     let backup = parent.join(format!(".oriondocs-old-{}", std::process::id()));
     remove_any(&backup);
 
     let had_old = site_dir.exists();
     if had_old {
         std::fs::rename(site_dir, &backup)
-            .map_err(|error| format!("挪不开旧站点 {}：{error}", shown(site_dir)))?;
+            .map_err(|error| format!("cannot move old site {}: {error}", shown(site_dir)))?;
     }
     if let Err(error) = std::fs::rename(staging, site_dir) {
         // Rename failed: move the old site back, then return the error
@@ -41,7 +44,7 @@ pub(super) fn swap_into_place(staging: &Path, site_dir: &Path) -> Result<(), Str
             let _ = std::fs::rename(&backup, site_dir);
         }
         return Err(format!(
-            "换不了站点目录 {}：{error}（旧站点已尽量还原）",
+            "cannot replace site directory {}: {error} (old site restored as much as possible)",
             shown(site_dir)
         ));
     }
@@ -89,16 +92,16 @@ pub(super) fn check_clean(
     if !allow_outside {
         if site_dir == root || !site_dir.starts_with(&root) {
             return Err(format!(
-                "site_dir（{}）必须在项目目录（{}）里面，且不能就是项目根 —— \
-                 `build` 会整目录替换它",
+                "site_dir ({}) must be inside the project directory ({}) and cannot be the project root itself — \
+                 `build` replaces the entire directory",
                 shown(&site_dir),
                 shown(&root)
             ));
         }
-        for (what, keep) in [("正文", &pages), ("模板", &templates)] {
+        for (what, keep) in [("content", &pages), ("templates", &templates)] {
             if site_dir == *keep || site_dir.starts_with(keep) {
                 return Err(format!(
-                    "site_dir（{}）不能是{what}目录或它的子目录 —— 替换它会连内容一起删掉",
+                    "site_dir ({}) cannot be the {what} directory or a subdirectory of it — replacing it would delete the content too",
                     shown(&site_dir)
                 ));
             }
@@ -108,14 +111,18 @@ pub(super) fn check_clean(
     // These locations should not be cleaned even if the caller allows "outside the project".
     if site_dir.parent().is_none() {
         return Err(format!(
-            "site_dir（{}）是根目录，拒绝替换",
+            "site_dir ({}) is the filesystem root; refusing to replace",
             shown(&site_dir)
         ));
     }
-    for (what, keep) in [("项目根", &root), ("正文", &pages), ("模板", &templates)] {
+    for (what, keep) in [
+        ("project root", &root),
+        ("content", &pages),
+        ("templates", &templates),
+    ] {
         if keep.starts_with(&site_dir) {
             return Err(format!(
-                "site_dir（{}）是{what}目录的上一层 —— 替换它会连内容一起删掉",
+                "site_dir ({}) is a parent of the {what} directory — replacing it would delete the content too",
                 shown(&site_dir)
             ));
         }
@@ -123,10 +130,13 @@ pub(super) fn check_clean(
     if let Some(home) = std::env::var_os("HOME").map(PathBuf::from)
         && real_path(&home) == site_dir
     {
-        return Err("site_dir 指向家目录，拒绝替换".to_string());
+        return Err("site_dir points to the home directory; refusing to replace".to_string());
     }
     if real_path(&std::env::temp_dir()) == site_dir {
-        return Err("site_dir 指向系统临时目录本身，拒绝替换".to_string());
+        return Err(
+            "site_dir points to the system temporary directory itself; refusing to replace"
+                .to_string(),
+        );
     }
     Ok(())
 }
@@ -136,8 +146,8 @@ pub(super) fn clean(project: &Project, site_dir: &Path, allow_outside: bool) -> 
     check_clean(project, site_dir, allow_outside)?;
     if site_dir.exists() {
         std::fs::remove_dir_all(site_dir)
-            .map_err(|error| format!("清不了 {}：{error}", shown(site_dir)))?;
-        debug!(dir = shown(site_dir), "已清空产物目录");
+            .map_err(|error| format!("cannot clean {}: {error}", shown(site_dir)))?;
+        debug!(dir = shown(site_dir), "cleared output directory");
     }
     Ok(())
 }

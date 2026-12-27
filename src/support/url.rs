@@ -3,7 +3,7 @@
 //! | Function | Strategy | Used by, and why |
 //! |---|---|---|
 //! | [`decode_exact`] | Decode; `None` if the result is not UTF-8 | `assets`: reports need **what the author wrote**, not a string of `�` |
-//! | [`encode_href`] | Encode only ASCII that would break the address, **leaving CJK text as-is** | Internal links and resource URLs: must be readable and editable by hand |
+//! | [`encode_href`] | Encode only ASCII that would break the address, **leaving non-ASCII text as-is** | Internal links and resource URLs: must be readable and editable by hand |
 //!
 //! The library side (`orionml::targets`, link targets) takes the same "encode
 //! only what actually gets in the way" approach for spaces in `[](<…>)` — the
@@ -73,18 +73,18 @@ pub fn encode_href(path: &str) -> String {
 mod tests {
     use super::*;
 
-    /// The `href` variant: **CJK text stays**, and only the few troublesome
+    /// The `href` variant: **non-ASCII text stays**, and only the few troublesome
     /// characters are touched — an encoded address is unreadable
     #[test]
-    fn encode_href_keeps_the_chinese_and_encodes_the_troublemakers() {
-        assert_eq!(encode_href("/指南/安装"), "/指南/安装");
+    fn encode_href_keeps_non_ascii_and_encodes_the_troublemakers() {
+        assert_eq!(encode_href("/café/install"), "/café/install");
         assert_eq!(encode_href("a b"), "a%20b");
         assert_eq!(encode_href("a#b"), "a%23b");
         assert_eq!(encode_href("a%b"), "a%25b");
         // What stays literal and what gets encoded round-trips through decoding
         assert_eq!(
-            decode_exact(&encode_href("指南/a b")).as_deref(),
-            Some("指南/a b")
+            decode_exact(&encode_href("café/a b")).as_deref(),
+            Some("café/a b")
         );
     }
 

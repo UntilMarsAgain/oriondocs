@@ -19,8 +19,12 @@ pub const TEMPLATE_SUFFIX: &str = "orionml";
 /// collided), because a half-read template page table would only make `::that-name` report
 /// "unknown block", while the real problem is on the filesystem side.
 pub fn template_pages(dir: &Path) -> Result<TemplatePages, String> {
-    let entries = std::fs::read_dir(dir)
-        .map_err(|error| format!("读不了模板页目录 {}：{error}", dir.display()))?;
+    let entries = std::fs::read_dir(dir).map_err(|error| {
+        format!(
+            "cannot read template page directory {}: {error}",
+            dir.display()
+        )
+    })?;
 
     // Directory listings have no guaranteed order; sort them — stable output makes diffs meaningful
     let mut paths: Vec<_> = entries
@@ -37,7 +41,7 @@ pub fn template_pages(dir: &Path) -> Result<TemplatePages, String> {
         // project, and a link pointing to `~/.ssh` should not be read into the output just
         // because of a `build`.
         let meta = std::fs::symlink_metadata(&path)
-            .map_err(|error| format!("读不了模板页 {}：{error}", path.display()))?;
+            .map_err(|error| format!("cannot read template page {}: {error}", path.display()))?;
         if !meta.file_type().is_file() {
             continue;
         }
@@ -49,20 +53,20 @@ pub fn template_pages(dir: &Path) -> Result<TemplatePages, String> {
             continue;
         };
         let Some(key) = page_key(&stem) else {
-            return Err(format!("模板页名字不合法：{}", path.display()));
+            return Err(format!("invalid template page name: {}", path.display()));
         };
         let text = crate::support::limits::read_text(&path)?;
         // Two files differing only in case must not silently overwrite each other.
         if !seen.insert(key.clone()) {
             return Err(format!(
-                "模板页名字重复：`{key}` 有多份（大小写不敏感，最后读到 {}）",
+                "duplicate template page name: `{key}` appears more than once (case-insensitive; last read from {})",
                 path.display()
             ));
         }
         pages.insert(&key, text);
     }
 
-    tracing::debug!(dir = %dir.display(), pages = seen.len(), "模板页目录已读入");
+    tracing::debug!(dir = %dir.display(), pages = seen.len(), "template page directory loaded");
 
     Ok(pages.into_pages())
 }

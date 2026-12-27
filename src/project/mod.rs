@@ -70,7 +70,7 @@ impl Project {
             at = current.parent();
         }
         Err(format!(
-            "这里不是一个 oriondocs 项目（{} 及其上层都没有 {}）\n先跑 `oriondocs init` 建一个新项目",
+            "This is not an oriondocs project ({} and its parent directories contain no {})\nRun `oriondocs init` first to create a new project",
             dir.display(),
             config::FILE_NAME
         ))
@@ -78,7 +78,8 @@ impl Project {
 
     /// Search starting from the current directory.
     pub fn open() -> Result<Project, String> {
-        let here = std::env::current_dir().map_err(|error| format!("问不到当前目录：{error}"))?;
+        let here = std::env::current_dir()
+            .map_err(|error| format!("Cannot determine the current directory: {error}"))?;
         Project::discover(&here)
     }
 
@@ -90,13 +91,13 @@ impl Project {
     pub fn load(root: &Path) -> Result<Project, String> {
         let root = root
             .canonicalize()
-            .map_err(|error| format!("找不着项目目录 {}：{error}", root.display()))?;
+            .map_err(|error| format!("Project directory not found {}: {error}", root.display()))?;
         let config = Config::load(&root)?;
         debug!(
             root = %root.display(),
             site = %config.site_name,
             pages = %config.pages_dir.display(),
-            "项目已载入"
+            "project loaded"
         );
         Ok(Project { root, config })
     }
@@ -151,10 +152,10 @@ pub fn under(root: &Path, path: &Path) -> PathBuf {
 pub fn contained(root: &Path, configured: &Path, what: &str) -> Result<PathBuf, String> {
     let root = root
         .canonicalize()
-        .map_err(|error| format!("找不着项目目录 {}：{error}", root.display()))?;
+        .map_err(|error| format!("Project directory not found {}: {error}", root.display()))?;
     if configured.is_absolute() {
         return Err(format!(
-            "{what}（{}）不能是绝对路径；只认项目目录里的相对路径",
+            "{what} ({}) cannot be an absolute path; only relative paths inside the project directory are allowed",
             configured.display()
         ));
     }
@@ -166,13 +167,13 @@ pub fn contained(root: &Path, configured: &Path, what: &str) -> Result<PathBuf, 
             Component::CurDir => {}
             Component::ParentDir => {
                 return Err(format!(
-                    "{what}（{}）不能用 `..` 绕到项目外面",
+                    "{what} ({}) cannot use `..` to escape the project",
                     configured.display()
                 ));
             }
             Component::RootDir | Component::Prefix(_) => {
                 return Err(format!(
-                    "{what}（{}）不能是绝对路径；只认项目目录里的相对路径",
+                    "{what} ({}) cannot be an absolute path; only relative paths inside the project directory are allowed",
                     configured.display()
                 ));
             }
@@ -180,7 +181,7 @@ pub fn contained(root: &Path, configured: &Path, what: &str) -> Result<PathBuf, 
     }
     if relative.as_os_str().is_empty() {
         return Err(format!(
-            "{what} 不能是项目根目录本身（{}）",
+            "{what} cannot be the project root itself ({})",
             configured.display()
         ));
     }
@@ -191,7 +192,7 @@ pub fn contained(root: &Path, configured: &Path, what: &str) -> Result<PathBuf, 
         match std::fs::symlink_metadata(&at) {
             Ok(meta) if meta.file_type().is_symlink() => {
                 return Err(format!(
-                    "{what}（{}）经过了符号链接 {}；项目外的东西不碰",
+                    "{what} ({}) passes through symlink {}; nothing outside the project is touched",
                     configured.display(),
                     shown(&at)
                 ));
@@ -199,7 +200,7 @@ pub fn contained(root: &Path, configured: &Path, what: &str) -> Result<PathBuf, 
             Ok(_) => {}
             Err(error) if error.kind() == ErrorKind::NotFound => break,
             Err(error) => {
-                return Err(format!("看不了 {}：{error}", shown(&at)));
+                return Err(format!("Cannot read {}: {error}", shown(&at)));
             }
         }
     }
@@ -208,10 +209,10 @@ pub fn contained(root: &Path, configured: &Path, what: &str) -> Result<PathBuf, 
     if candidate.exists() {
         let real = candidate
             .canonicalize()
-            .map_err(|error| format!("看不了 {}：{error}", shown(&candidate)))?;
+            .map_err(|error| format!("Cannot read {}: {error}", shown(&candidate)))?;
         if !real.starts_with(&root) {
             return Err(format!(
-                "{what}（{}）指到了项目目录外面（{}）",
+                "{what} ({}) points outside the project directory ({})",
                 configured.display(),
                 shown(&real)
             ));
@@ -232,7 +233,7 @@ pub fn substitute_site_name(root: &Path, name: &str) -> Result<(), String> {
     for relative in SITE_NAME_FILES {
         let path = root.join(relative);
         let text = std::fs::read_to_string(&path)
-            .map_err(|error| format!("读不了 {}：{error}", shown(&path)))?;
+            .map_err(|error| format!("Cannot read {}: {error}", shown(&path)))?;
         let value = if relative == config::FILE_NAME {
             toml_escape(name)
         } else {
@@ -262,7 +263,8 @@ fn toml_escape(value: &str) -> String {
 /// Create `path` as a directory (already existing is not an error — that's how
 /// `create_dir_all` works anyway).
 pub fn ensure_dir(path: &Path) -> Result<(), String> {
-    std::fs::create_dir_all(path).map_err(|error| format!("建不了目录 {}：{error}", path.display()))
+    std::fs::create_dir_all(path)
+        .map_err(|error| format!("Cannot create directory {}: {error}", path.display()))
 }
 
 /// Write a file, creating its parent directory along the way.
@@ -270,7 +272,8 @@ pub fn write_file(path: &Path, content: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         ensure_dir(parent)?;
     }
-    std::fs::write(path, content).map_err(|error| format!("写不了 {}：{error}", path.display()))
+    std::fs::write(path, content)
+        .map_err(|error| format!("Cannot write {}: {error}", path.display()))
 }
 
 /// Display a path **relative to the current directory** — long absolute paths would
@@ -297,16 +300,16 @@ mod tests {
     /// error message would make people think the project is broken.
     #[test]
     fn a_project_is_found_from_a_subdirectory() {
-        let dir = tempfile::tempdir().expect("造得出临时目录");
+        let dir = tempfile::tempdir().expect("can create temp directory");
         std::fs::write(
             dir.path().join("oriondocs.toml"),
-            "site_name = \"甲\"\npages_dir = \"pages\"\ntemplates_dir = \"templates\"\nbuild_dir = \"build\"\nindex = \"index\"\n",
+            "site_name = \"Alpha\"\npages_dir = \"pages\"\ntemplates_dir = \"templates\"\nbuild_dir = \"build\"\nindex = \"index\"\n",
         )
-        .expect("写得下");
-        let deep = dir.path().join("pages").join("指南");
-        std::fs::create_dir_all(&deep).expect("建得出");
+        .expect("can write down");
+        let deep = dir.path().join("pages").join("guides");
+        std::fs::create_dir_all(&deep).expect("can create");
 
-        let project = Project::discover(&deep).expect("找得到");
+        let project = Project::discover(&deep).expect("can find");
         assert_eq!(project.root, dir.path());
     }
 
@@ -314,14 +317,14 @@ mod tests {
     /// guess, and don't silently create a site.
     #[test]
     fn outside_a_project_it_says_so_and_points_at_init() {
-        let dir = tempfile::tempdir().expect("造得出临时目录");
+        let dir = tempfile::tempdir().expect("can create temp directory");
         // The parent of the temp directory is /tmp, where there won't normally be an
         // oriondocs.toml; if there happens to be one it's not a failure either, so
         // this test only asserts "the found root must contain an oriondocs.toml".
         match Project::discover(dir.path()) {
             Ok(project) => assert!(
                 project.root.join("oriondocs.toml").is_file(),
-                "找到的根里没有配置文件"
+                "the found root has no config file"
             ),
             Err(message) => assert!(message.contains("oriondocs init"), "{message}"),
         }
@@ -331,40 +334,40 @@ mod tests {
     /// directories hang off it.
     #[test]
     fn the_directories_hang_off_the_project_root() {
-        let dir = tempfile::tempdir().expect("造得出临时目录");
+        let dir = tempfile::tempdir().expect("can create temp directory");
         std::fs::write(
             dir.path().join("oriondocs.toml"),
-            "site_name = \"甲\"\npages_dir = \"正文\"\ntemplates_dir = \"模板\"\nbuild_dir = \"产物\"\nindex = \"index\"\n",
+            "site_name = \"Alpha\"\npages_dir = \"content\"\ntemplates_dir = \"templates\"\nbuild_dir = \"output\"\nindex = \"index\"\n",
         )
-        .expect("写得下");
-        let project = Project::load(dir.path()).expect("读得动");
+        .expect("can write down");
+        let project = Project::load(dir.path()).expect("can read");
 
-        assert_eq!(project.pages_dir(), dir.path().join("正文"));
-        assert_eq!(project.site_dir(), dir.path().join("产物"));
-        assert_eq!(project.templates_dir(), dir.path().join("模板"));
+        assert_eq!(project.pages_dir(), dir.path().join("content"));
+        assert_eq!(project.site_dir(), dir.path().join("output"));
+        assert_eq!(project.templates_dir(), dir.path().join("templates"));
     }
 
     /// The required site name **cannot be an empty string** — an empty string is
     /// equivalent to leaving it unset, and it is required.
     #[test]
     fn an_empty_site_name_is_refused() {
-        let dir = tempfile::tempdir().expect("造得出临时目录");
+        let dir = tempfile::tempdir().expect("can create temp directory");
         std::fs::write(
             dir.path().join("oriondocs.toml"),
             "site_name = \"\"\npages_dir = \"pages\"\ntemplates_dir = \"templates\"\nbuild_dir = \"build\"\nindex = \"index\"\n",
         )
-        .expect("写得下");
-        let error = Project::load(dir.path()).expect_err("空站点名该被拒绝");
+        .expect("can write down");
+        let error = Project::load(dir.path()).expect_err("empty site name should be rejected");
         assert!(error.contains("site_name"), "{error}");
 
         std::fs::write(
             dir.path().join("oriondocs.toml"),
-            "site_name = \"甲\"\npages_dir = \"pages\"\ntemplates_dir = \"templates\"\nbuild_dir = \"build\"\nindex = \"index\"\n",
+            "site_name = \"Alpha\"\npages_dir = \"pages\"\ntemplates_dir = \"templates\"\nbuild_dir = \"build\"\nindex = \"index\"\n",
         )
-        .expect("写得下");
+        .expect("can write down");
         assert_eq!(
-            Project::load(dir.path()).expect("读得动").title_suffix(),
-            Some("甲")
+            Project::load(dir.path()).expect("can read").title_suffix(),
+            Some("Alpha")
         );
     }
 
@@ -373,12 +376,12 @@ mod tests {
     #[test]
     fn relative_paths_hang_off_the_project_root() {
         assert_eq!(
-            under(Path::new("/项目"), Path::new("pages")),
-            PathBuf::from("/项目/pages")
+            under(Path::new("/project"), Path::new("pages")),
+            PathBuf::from("/project/pages")
         );
         assert_eq!(
-            under(Path::new("/项目"), Path::new("/别处/pages")),
-            PathBuf::from("/别处/pages")
+            under(Path::new("/project"), Path::new("/elsewhere/pages")),
+            PathBuf::from("/elsewhere/pages")
         );
     }
 
@@ -393,7 +396,7 @@ mod tests {
                     .get_file(relative)
                     .and_then(File::contents_utf8)
                     .is_some_and(|text| text.contains(SITE_NAME_TOKEN)),
-                "骨架里的 {relative} 没有用 {SITE_NAME_TOKEN}"
+                "skeleton file {relative} does not use {SITE_NAME_TOKEN}"
             );
         }
     }
@@ -402,65 +405,65 @@ mod tests {
     /// this is the first check of the working-directory boundary.
     #[test]
     fn a_configured_path_may_not_leave_the_project() {
-        let dir = tempfile::tempdir().expect("造得出临时目录");
+        let dir = tempfile::tempdir().expect("can create temp directory");
         std::fs::write(
             dir.path().join("oriondocs.toml"),
-            "site_name = \"甲\"\npages_dir = \"pages\"\ntemplates_dir = \"templates\"\nbuild_dir = \"build\"\nindex = \"index\"\n",
+            "site_name = \"Alpha\"\npages_dir = \"pages\"\ntemplates_dir = \"templates\"\nbuild_dir = \"build\"\nindex = \"index\"\n",
         )
-        .expect("写得下");
-        let project = Project::load(dir.path()).expect("读得动");
+        .expect("can write down");
+        let project = Project::load(dir.path()).expect("can read");
 
         let error = project
             .contained(Path::new("../victim"), "pages_dir")
-            .expect_err("`..` 该被拒绝");
+            .expect_err("`..` should be rejected");
         assert!(error.contains(".."), "{error}");
 
         let absolute = dir.path().join("outside");
         let error = project
             .contained(&absolute, "build_dir")
-            .expect_err("绝对路径该被拒绝");
-        assert!(error.contains("绝对路径"), "{error}");
+            .expect_err("absolute path should be rejected");
+        assert!(error.contains("absolute path"), "{error}");
     }
 
     /// Never follow a symlink in any component of the path — the symlink target may
     /// be outside the project.
     #[test]
     fn a_symlinked_directory_is_not_a_way_out() {
-        let dir = tempfile::tempdir().expect("造得出临时目录");
+        let dir = tempfile::tempdir().expect("can create temp directory");
         std::fs::write(
             dir.path().join("oriondocs.toml"),
-            "site_name = \"甲\"\npages_dir = \"pages\"\ntemplates_dir = \"templates\"\nbuild_dir = \"build\"\nindex = \"index\"\n",
+            "site_name = \"Alpha\"\npages_dir = \"pages\"\ntemplates_dir = \"templates\"\nbuild_dir = \"build\"\nindex = \"index\"\n",
         )
-        .expect("写得下");
-        std::fs::create_dir(dir.path().join("real")).expect("建得出");
+        .expect("can write down");
+        std::fs::create_dir(dir.path().join("real")).expect("can create");
         std::os::unix::fs::symlink(dir.path().join("real"), dir.path().join("link"))
-            .expect("建得出符号链接");
-        let project = Project::load(dir.path()).expect("读得动");
+            .expect("can create symlink");
+        let project = Project::load(dir.path()).expect("can read");
 
         let error = project
-            .contained(Path::new("link/页面.orionml"), "pages_dir")
-            .expect_err("符号链接该被拒绝");
-        assert!(error.contains("符号链接"), "{error}");
+            .contained(Path::new("link/page.orionml"), "pages_dir")
+            .expect_err("symlink should be rejected");
+        assert!(error.contains("symlink"), "{error}");
     }
 
     /// A target that doesn't exist yet (e.g. `build/` on the first build) is not an
     /// error, as long as the components that do exist are safe.
     #[test]
     fn a_path_that_does_not_exist_yet_is_fine() {
-        let dir = tempfile::tempdir().expect("造得出临时目录");
+        let dir = tempfile::tempdir().expect("can create temp directory");
         std::fs::write(
             dir.path().join("oriondocs.toml"),
-            "site_name = \"甲\"\npages_dir = \"pages\"\ntemplates_dir = \"templates\"\nbuild_dir = \"build\"\nindex = \"index\"\n",
+            "site_name = \"Alpha\"\npages_dir = \"pages\"\ntemplates_dir = \"templates\"\nbuild_dir = \"build\"\nindex = \"index\"\n",
         )
-        .expect("写得下");
-        let project = Project::load(dir.path()).expect("读得动");
+        .expect("can write down");
+        let project = Project::load(dir.path()).expect("can read");
         assert_eq!(
             project
                 .contained(Path::new("build/nested"), "build_dir")
-                .expect("可以"),
+                .expect("should work"),
             dir.path()
                 .canonicalize()
-                .expect("真路径")
+                .expect("real path")
                 .join("build/nested")
         );
     }

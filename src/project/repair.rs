@@ -57,7 +57,7 @@ pub fn run() -> Result<(), String> {
     info!(
         root = %project.root.display(),
         files = written,
-        "站点模板与前端资源已恢复"
+        "Site template and frontend assets restored"
     );
     Ok(())
 }
@@ -76,10 +76,11 @@ fn restore(
     if path.exists() {
         let backup = backup_path(&path)?;
         std::fs::rename(&path, &backup)
-            .map_err(|error| format!("备份不了 {}：{error}", shown(&path)))?;
-        info!(from = %path.display(), to = %backup.display(), "已备份旧文件");
+            .map_err(|error| format!("Cannot back up {}: {error}", shown(&path)))?;
+        info!(from = %path.display(), to = %backup.display(), "Backed up old file");
     }
-    std::fs::write(&path, content).map_err(|error| format!("写不了 {}：{error}", shown(&path)))?;
+    std::fs::write(&path, content)
+        .map_err(|error| format!("Cannot write {}: {error}", shown(&path)))?;
     *written += 1;
     Ok(())
 }
@@ -95,7 +96,10 @@ fn backup_path(path: &Path) -> Result<PathBuf, String> {
         suffix += 1;
         candidate = PathBuf::from(format!("{}.bak.{suffix}", path.display()));
         if suffix > 9999 {
-            return Err(format!("{} 的备份文件名用尽了", path.display()));
+            return Err(format!(
+                "Ran out of backup file names for {}",
+                path.display()
+            ));
         }
     }
     Ok(candidate)

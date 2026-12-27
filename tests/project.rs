@@ -15,19 +15,19 @@ fn orionml(at: &Path, args: &[&str]) -> Output {
         .current_dir(at)
         .args(args)
         .output()
-        .expect("跑得动自己")
+        .expect("can run itself")
 }
 
 /// Create a project root (a temporary directory). It starts **empty**; each test does its own init
 fn empty_dir() -> tempfile::TempDir {
-    tempfile::tempdir().expect("造得出临时目录")
+    tempfile::tempdir().expect("can create temp directory")
 }
 
 /// Create a project and return its root
 fn init(dir: &Path) -> std::path::PathBuf {
-    let root = dir.join("站点");
-    let out = orionml(dir, &["init", "站点"]);
-    assert!(out.status.success(), "init 失败：{out:?}");
+    let root = dir.join("site");
+    let out = orionml(dir, &["init", "site"]);
+    assert!(out.status.success(), "init failed: {out:?}");
     root
 }
 
@@ -56,28 +56,31 @@ fn init_new_build_is_a_whole_ride() {
         "templates/example.orionml",
         ".gitignore",
     ] {
-        assert!(root.join(path).exists(), "少了 {path}");
+        assert!(root.join(path).exists(), "missing {path}");
     }
-    assert!(root.join("build").is_dir(), "少了 build/");
+    assert!(root.join("build").is_dir(), "missing build/");
 
     // `new` creates a page
-    let out = orionml(&root, &["new", "指南/安装"]);
-    assert!(out.status.success(), "new 失败：{}", stderr_of(&out));
+    let out = orionml(&root, &["new", "guide/install"]);
+    assert!(out.status.success(), "new failed: {}", stderr_of(&out));
     assert!(
-        root.join("pages/指南/安装.orionml").is_file(),
-        "那一页没建出来"
+        root.join("pages/guide/install.orionml").is_file(),
+        "that page was not created"
     );
 
     // `build` produces the site
     let out = orionml(&root, &["build"]);
-    assert!(out.status.success(), "build 失败：{}", stderr_of(&out));
-    assert!(root.join("build/index.html").is_file(), "首页没出");
+    assert!(out.status.success(), "build failed: {}", stderr_of(&out));
     assert!(
-        root.join("build/指南/安装/index.html").is_file(),
-        "嵌套页没出"
+        root.join("build/index.html").is_file(),
+        "home page was not produced"
+    );
+    assert!(
+        root.join("build/guide/install/index.html").is_file(),
+        "nested page was not produced"
     );
     // None of build's messages should go to stdout — that channel is reserved for artifacts
-    assert_eq!(stdout_of(&out), "", "build 不该往 stdout 写东西");
+    assert_eq!(stdout_of(&out), "", "build should not write to stdout");
     assert!(stderr_of(&out).contains("build"), "{}", stderr_of(&out));
 }
 
@@ -88,35 +91,47 @@ fn a_configured_index_is_the_site_home() {
     let dir = empty_dir();
     let root = init(dir.path());
 
-    std::fs::create_dir_all(root.join("pages/指南")).expect("建得出目录");
+    std::fs::create_dir_all(root.join("pages/guide")).expect("can create directory");
     std::fs::rename(
         root.join("pages/index.orionml"),
-        root.join("pages/指南/首页.orionml"),
+        root.join("pages/guide/home.orionml"),
     )
-    .expect("移动得动");
-    let config = std::fs::read_to_string(root.join("oriondocs.toml")).expect("读得动");
+    .expect("can move");
+    let config = std::fs::read_to_string(root.join("oriondocs.toml")).expect("can read");
     std::fs::write(
         root.join("oriondocs.toml"),
-        config.replace("index = \"index\"", "index = \"指南/首页\""),
+        config.replace("index = \"index\"", "index = \"guide/home\""),
     )
-    .expect("写得下");
+    .expect("can write");
 
-    let out = orionml(&root, &["new", "乙"]);
-    assert!(out.status.success(), "new 失败：{}", stderr_of(&out));
-    let new_page = std::fs::read_to_string(root.join("pages/乙.orionml")).expect("读得动");
-    assert!(new_page.contains("[[指南/首页|回首页]]"), "{new_page}");
+    let out = orionml(&root, &["new", "beta"]);
+    assert!(out.status.success(), "new failed: {}", stderr_of(&out));
+    let new_page = std::fs::read_to_string(root.join("pages/beta.orionml")).expect("can read");
+    assert!(
+        new_page.contains("[[guide/home|Back to home]]"),
+        "{new_page}"
+    );
 
     let out = orionml(&root, &["build"]);
-    assert!(out.status.success(), "build 失败：{}", stderr_of(&out));
-    assert!(root.join("build/index.html").is_file(), "首页没出");
+    assert!(out.status.success(), "build failed: {}", stderr_of(&out));
     assert!(
-        !root.join("build/指南/首页/index.html").exists(),
-        "首页不该再出一层目录"
+        root.join("build/index.html").is_file(),
+        "home page was not produced"
     );
-    let home = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
-    assert!(home.contains("Welcome to OrionML"), "首页内容不对：{home}");
-    let other = std::fs::read_to_string(root.join("build/乙/index.html")).expect("读得动");
-    assert!(other.contains(r#"href="../""#), "回首页链接不对：{other}");
+    assert!(
+        !root.join("build/guide/home/index.html").exists(),
+        "the home page should not produce another directory layer"
+    );
+    let home = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
+    assert!(
+        home.contains("Welcome to OrionML"),
+        "home page content is wrong: {home}"
+    );
+    let other = std::fs::read_to_string(root.join("build/beta/index.html")).expect("can read");
+    assert!(
+        other.contains(r#"href="../""#),
+        "back-to-home link is wrong: {other}"
+    );
 }
 
 /// `index` points to a nonexistent page: build should error during page scanning instead of silently falling back to the old `index`.
@@ -124,18 +139,21 @@ fn a_configured_index_is_the_site_home() {
 fn a_configured_index_must_exist() {
     let dir = empty_dir();
     let root = init(dir.path());
-    let config = std::fs::read_to_string(root.join("oriondocs.toml")).expect("读得动");
+    let config = std::fs::read_to_string(root.join("oriondocs.toml")).expect("can read");
     std::fs::write(
         root.join("oriondocs.toml"),
-        config.replace("index = \"index\"", "index = \"没有这一页\""),
+        config.replace("index = \"index\"", "index = \"missing-page\""),
     )
-    .expect("写得下");
+    .expect("can write");
 
     let out = orionml(&root, &["build"]);
-    assert!(!out.status.success(), "指错的首页该让 build 失败");
+    assert!(
+        !out.status.success(),
+        "a misconfigured index should make build fail"
+    );
     let error = stderr_of(&out);
     assert!(error.contains("index"), "{error}");
-    assert!(error.contains("没有这一页"), "{error}");
+    assert!(error.contains("missing-page"), "{error}");
 }
 
 /// Internal links are **recognized** (producing a real `href`), while unresolved ones **stay red links** (no invented URL).
@@ -147,28 +165,28 @@ fn a_page_links_to_another_one_and_a_missing_one_stays_red() {
     let dir = empty_dir();
     let root = init(dir.path());
     std::fs::write(
-        root.join("pages/甲.orionml"),
-        "# 甲\n\n看 [[乙]]，也看 [[根本没有这一页]]。\n",
+        root.join("pages/alpha.orionml"),
+        "# alpha\n\nSee [[café]], and also see [[no-such-page]].\n",
     )
-    .expect("写得下");
-    std::fs::write(root.join("pages/乙.orionml"), "# 乙\n").expect("写得下");
+    .expect("can write");
+    std::fs::write(root.join("pages/café.orionml"), "# café\n").expect("can write");
 
     let out = orionml(&root, &["build"]);
     assert!(out.status.success());
-    let html = std::fs::read_to_string(root.join("build/甲/index.html")).expect("读得动");
+    let html = std::fs::read_to_string(root.join("build/alpha/index.html")).expect("can read");
 
     assert!(
-        html.contains(r#"href="../%E4%B9%99/""#),
-        "站内链接没指到那一页：{html}"
+        html.contains(r#"href="../caf%C3%A9/""#),
+        "in-site link did not point to that page: {html}"
     );
     assert!(
         html.contains(r#"class="orionml-wikilink orionml-wikilink--missing""#),
-        "指不到的那一页该是红链：{html}"
+        "the unresolved page should be a red link: {html}"
     );
     // Report each page and target that failed, one by one
     let report = stderr_of(&out);
-    assert!(report.contains("甲"), "{report}");
-    assert!(report.contains("根本没有这一页"), "{report}");
+    assert!(report.contains("alpha"), "{report}");
+    assert!(report.contains("no-such-page"), "{report}");
 }
 
 /// Cross-site links configured in `[interwiki]` resolve without red-link reports and carry
@@ -178,40 +196,40 @@ fn interwiki_links_resolve_to_configured_sites() {
     let dir = empty_dir();
     let root = init(dir.path());
     let config = root.join("oriondocs.toml");
-    let mut text = std::fs::read_to_string(&config).expect("读得动");
+    let mut text = std::fs::read_to_string(&config).expect("can read");
     text.push_str("\n[interwiki]\nwikipedia = \"https://en.wikipedia.org/wiki/$1\"\n");
-    std::fs::write(&config, text).expect("写得下");
+    std::fs::write(&config, text).expect("can write");
     std::fs::write(
-        root.join("pages/甲.orionml"),
-        "# 甲\n\n看 [[wikipedia:Rust]] 与 [[wikipedia:Rust|Rust language]]。\n",
+        root.join("pages/alpha.orionml"),
+        "# alpha\n\nSee [[wikipedia:Rust]] and [[wikipedia:Rust|Rust language]].\n",
     )
-    .expect("写得下");
+    .expect("can write");
 
     let out = orionml(&root, &["build"]);
-    assert!(out.status.success(), "build 失败：{}", stderr_of(&out));
-    let html = std::fs::read_to_string(root.join("build/甲/index.html")).expect("读得动");
+    assert!(out.status.success(), "build failed: {}", stderr_of(&out));
+    let html = std::fs::read_to_string(root.join("build/alpha/index.html")).expect("can read");
     assert!(
         html.contains(
             r#"<a class="orionml-wikilink orionml-wikilink--interwiki" data-orionml-doc="wikipedia:Rust" href="https://en.wikipedia.org/wiki/Rust" data-orionml-interwiki="wikipedia" rel="noopener">"#
         ),
-        "跨站链接属性不对：{html}"
+        "interwiki link attributes are wrong: {html}"
     );
     assert!(
         html.contains(">Rust language</a>"),
-        "跨站链接显示文字不对：{html}"
+        "interwiki link display text is wrong: {html}"
     );
     assert!(
         !html.contains("orionml-wikilink--missing"),
-        "跨站链接不该是红链：{html}"
+        "interwiki link should not be a red link: {html}"
     );
     assert!(
         !html.contains("orionml-external"),
-        "跨站链接不该带外链箭头类：{html}"
+        "interwiki link should not have the external-link arrow class: {html}"
     );
-    let css = std::fs::read_to_string(root.join("build/assets/site.css")).expect("读得动");
+    let css = std::fs::read_to_string(root.join("build/assets/site.css")).expect("can read");
     assert!(
         css.contains("orionml-wikilink--interwiki") && css.contains("--orionml-interwiki"),
-        "缺少跨站链接绿色样式"
+        "missing green interwiki link style"
     );
 }
 
@@ -221,18 +239,18 @@ fn interwiki_links_resolve_to_configured_sites() {
 fn the_build_stops_github_pages_from_running_jekyll() {
     let dir = empty_dir();
     let root = init(dir.path());
-    let draft = root.join("pages/_草稿");
-    std::fs::create_dir_all(&draft).expect("建得出");
-    std::fs::write(draft.join("某页.orionml"), "# 草稿\n").expect("写得下");
+    let draft = root.join("pages/_draft");
+    std::fs::create_dir_all(&draft).expect("can create");
+    std::fs::write(draft.join("some-page.orionml"), "# Draft\n").expect("can write");
 
     let out = orionml(&root, &["build"]);
     assert!(out.status.success(), "{}", stderr_of(&out));
     assert!(
         root.join("build/.nojekyll").exists(),
-        "少了 .nojekyll：带 _ 的目录推上去会被丢掉"
+        "missing .nojekyll: directories starting with _ will be dropped when pushed"
     );
     // And that page is indeed output (`.nojekyll` tells the server not to drop it, not orionml not to output it)
-    assert!(root.join("build/_草稿/某页/index.html").exists());
+    assert!(root.join("build/_draft/some-page/index.html").exists());
 }
 
 /// A canonical is only emitted when `site_url` is configured, while **in-page links remain relative**
@@ -241,50 +259,50 @@ fn site_url_gives_a_canonical_and_leaves_the_links_alone() {
     let dir = empty_dir();
     let root = init(dir.path());
     std::fs::write(
-        root.join("pages/甲.orionml"),
-        "# 甲\n\n一句话说明\n\n看 [[乙]]。\n",
+        root.join("pages/café.orionml"),
+        "# café\n\nA one-sentence description\n\nSee [[thé]].\n",
     )
-    .expect("写得下");
-    std::fs::write(root.join("pages/乙.orionml"), "# 乙\n").expect("写得下");
+    .expect("can write");
+    std::fs::write(root.join("pages/thé.orionml"), "# thé\n").expect("can write");
 
     // Without `base_url` configured: no canonical
     assert!(orionml(&root, &["build"]).status.success());
-    let plain = std::fs::read_to_string(root.join("build/甲/index.html")).expect("读得动");
+    let plain = std::fs::read_to_string(root.join("build/café/index.html")).expect("can read");
     assert!(!plain.contains("rel=\"canonical"), "{plain}");
 
     let config = root.join("oriondocs.toml");
-    let text = std::fs::read_to_string(&config).expect("读得动");
+    let text = std::fs::read_to_string(&config).expect("can read");
     std::fs::write(
         &config,
         text.replace(
             "site_description = \"\"",
-            "site_description = \"一句话说明\"",
+            "site_description = \"A one-sentence description\"",
         )
         .replace(
             "site_name =",
             "base_url = \"https://x.github.io/repo\"\nsite_name =",
         ),
     )
-    .expect("改得下");
+    .expect("can modify");
     assert!(orionml(&root, &["build"]).status.success());
 
-    let html = std::fs::read_to_string(root.join("build/甲/index.html")).expect("读得动");
+    let html = std::fs::read_to_string(root.join("build/café/index.html")).expect("can read");
     assert!(
-        html.contains(r#"<link rel="canonical" href="https://x.github.io/repo/甲/">"#),
+        html.contains(r#"<link rel="canonical" href="https://x.github.io/repo/café/">"#),
         "{html}"
     );
     assert!(
-        html.contains(r#"<meta name="description" content="一句话说明">"#),
+        html.contains(r#"<meta name="description" content="A one-sentence description">"#),
         "{html}"
     );
     // In-page links remain relative — that is what lets the whole site live under a subpath
     assert!(
-        html.contains(r#"href="../%E4%B9%99/""#),
-        "canonical 不该把相对链接也变成绝对的：{html}"
+        html.contains(r#"href="../th%C3%A9/""#),
+        "canonical should not make relative links absolute: {html}"
     );
 
     // The home page's canonical is the site root itself
-    let home = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
+    let home = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
     assert!(
         home.contains(r#"<link rel="canonical" href="https://x.github.io/repo/">"#),
         "{home}"
@@ -298,28 +316,40 @@ fn every_link_in_the_built_site_points_at_a_page_that_exists() {
     let root = init(dir.path());
     // One page at each of three depths, plus one at the root
     for (at, body) in [
-        ("乙", "# 乙\n\n回 [[index]]。\n"),
-        ("指南/入门", "# 入门\n\n看 [[手册]]，看 [[乙]]。\n"),
-        ("指南/深入/安装", "# 安装\n\n回 [[入门]]。\n"),
-        ("手册", "# 手册\n\n看 [[指南/深入/安装]]。\n"),
+        ("beta", "# beta\n\nBack to [[index]].\n"),
+        (
+            "guide/getting-started",
+            "# Getting Started\n\nSee [[manual]], see [[beta]].\n",
+        ),
+        (
+            "guide/advanced/install",
+            "# Install\n\nBack to [[getting-started]].\n",
+        ),
+        ("manual", "# Manual\n\nSee [[guide/advanced/install]].\n"),
     ] {
         let path = root.join(format!("pages/{at}.orionml"));
-        std::fs::create_dir_all(path.parent().expect("有上一层")).expect("建得出");
-        std::fs::write(&path, body).expect("写得下");
+        std::fs::create_dir_all(path.parent().expect("has a parent")).expect("can create");
+        std::fs::write(&path, body).expect("can write");
     }
 
     let out = orionml(&root, &["build"]);
     assert!(out.status.success(), "{}", stderr_of(&out));
 
     // Treat each output page as if opened at its own address and resolve every link inside it
-    for page in ["index", "乙", "指南/入门", "指南/深入/安装", "手册"] {
+    for page in [
+        "index",
+        "beta",
+        "guide/getting-started",
+        "guide/advanced/install",
+        "manual",
+    ] {
         // The home page lands at the site root (`build/index.html`), not in the `build/index/` directory
         let at = if page == "index" {
             "build/index.html".to_string()
         } else {
             format!("build/{page}/index.html")
         };
-        let html = std::fs::read_to_string(root.join(&at)).expect("读得动");
+        let html = std::fs::read_to_string(root.join(&at)).expect("can read");
         // The home page's address is the site root `/`; every other page is `/<key>/`
         let address = if page == "index" {
             String::from("/")
@@ -343,7 +373,7 @@ fn every_link_in_the_built_site_points_at_a_page_that_exists() {
             let exists = root.join(format!("build{landed}index.html")).exists();
             assert!(
                 exists,
-                "{address} 里的 {target} 落到了 {landed}，那儿没有页面"
+                "{target} in {address} resolved to {landed}, but there is no page there"
             );
         }
     }
@@ -406,13 +436,27 @@ fn normalize(from: &str, target: &str) -> String {
 fn strict_fails_the_build_when_a_link_goes_nowhere() {
     let dir = empty_dir();
     let root = init(dir.path());
-    std::fs::write(root.join("pages/甲.orionml"), "# 甲\n\n[[还没写]]\n").expect("写得下");
+    std::fs::write(
+        root.join("pages/alpha.orionml"),
+        "# alpha\n\n[[not-written-yet]]\n",
+    )
+    .expect("can write");
 
-    assert!(orionml(&root, &["build"]).status.success(), "默认不该失败");
+    assert!(
+        orionml(&root, &["build"]).status.success(),
+        "should not fail by default"
+    );
 
     let out = orionml(&root, &["build", "--strict"]);
-    assert!(!out.status.success(), "--strict 下红链该让 build 失败");
-    assert!(stderr_of(&out).contains("红链"), "{}", stderr_of(&out));
+    assert!(
+        !out.status.success(),
+        "under --strict a red link should make build fail"
+    );
+    assert!(
+        stderr_of(&out).contains("broken links"),
+        "{}",
+        stderr_of(&out)
+    );
 }
 
 /// Running build in a directory that is not a project should say "this is not a project" and point to init
@@ -423,7 +467,7 @@ fn build_outside_a_project_says_so_and_points_at_init() {
 
     assert!(!out.status.success());
     let message = stderr_of(&out);
-    assert!(message.contains("不是一个 oriondocs 项目"), "{message}");
+    assert!(message.contains("not an oriondocs project"), "{message}");
     assert!(message.contains("oriondocs init"), "{message}");
 }
 
@@ -434,9 +478,9 @@ fn new_refuses_to_climb_out_of_pages() {
     let dir = empty_dir();
     let root = init(dir.path());
 
-    let out = orionml(&root, &["new", "../逃出"]);
-    assert!(!out.status.success(), "页名不许跑出 pages/");
-    assert!(stderr_of(&out).contains("页名"), "{}", stderr_of(&out));
+    let out = orionml(&root, &["new", "../escape"]);
+    assert!(!out.status.success(), "page name must not escape pages/");
+    assert!(stderr_of(&out).contains("page name"), "{}", stderr_of(&out));
 }
 
 /// With no subcommand, print help and **succeed** — that means "don't know what to type yet", not "misuse".
@@ -457,7 +501,7 @@ fn an_unknown_subcommand_is_a_usage_error() {
     let dir = empty_dir();
     let out = orionml(dir.path(), &["buidl"]);
 
-    assert_eq!(out.status.code(), Some(2), "用法错是退出码 2");
+    assert_eq!(out.status.code(), Some(2), "usage error exits with code 2");
     assert!(stderr_of(&out).contains("buidl"), "{}", stderr_of(&out));
 }
 
@@ -469,7 +513,7 @@ fn serve_outside_a_project_says_so() {
 
     assert!(!out.status.success());
     assert!(
-        stderr_of(&out).contains("不是一个 oriondocs 项目"),
+        stderr_of(&out).contains("not an oriondocs project"),
         "{}",
         stderr_of(&out)
     );
@@ -483,72 +527,72 @@ fn the_override_directory_is_copied_after_build() {
 
     // `override_dir` is commented out in the skeleton — to use the override layer you must write it yourself
     let config = root.join("oriondocs.toml");
-    let text = std::fs::read_to_string(&config).expect("读得动");
-    std::fs::write(&config, format!("{text}\noverride_dir = \"override\"\n")).expect("改得下");
+    let text = std::fs::read_to_string(&config).expect("can read");
+    std::fs::write(&config, format!("{text}\noverride_dir = \"override\"\n")).expect("can modify");
 
-    std::fs::create_dir_all(root.join("override")).expect("建得出");
+    std::fs::create_dir_all(root.join("override")).expect("can create");
     std::fs::write(
         root.join("override/CNAME"),
         "example.com
 ",
     )
-    .expect("写得下");
+    .expect("can write");
     std::fs::write(
         root.join("override/robots.txt"),
         "User-agent: *
 Disallow: /private/
 ",
     )
-    .expect("写得下");
+    .expect("can write");
     std::fs::write(
         root.join("override/index.html"),
-        "<h1>自定义首页</h1>
+        "<h1>Custom home page</h1>
 ",
     )
-    .expect("写得下");
+    .expect("can write");
 
     assert!(orionml(&root, &["build"]).status.success());
     assert_eq!(
         std::fs::read_to_string(root.join("build/CNAME"))
-            .expect("读得动")
+            .expect("can read")
             .trim(),
         "example.com"
     );
     assert!(
         std::fs::read_to_string(root.join("build/robots.txt"))
-            .expect("读得动")
+            .expect("can read")
             .contains("Disallow: /private/")
     );
     assert_eq!(
         std::fs::read_to_string(root.join("build/index.html"))
-            .expect("读得动")
+            .expect("can read")
             .trim(),
-        "<h1>自定义首页</h1>"
+        "<h1>Custom home page</h1>"
     );
 
     // A different configured name works too
     let config = root.join("oriondocs.toml");
-    let text = std::fs::read_to_string(&config).expect("读得动");
+    let text = std::fs::read_to_string(&config).expect("can read");
     std::fs::write(
         &config,
         text.replace(
             "override_dir = \"override\"",
-            "override_dir = \"我的覆盖层\"",
+            "override_dir = \"my-override\"",
         ),
     )
-    .expect("改得下");
-    std::fs::create_dir_all(root.join("我的覆盖层")).expect("建得出");
+    .expect("can modify");
+    std::fs::create_dir_all(root.join("my-override")).expect("can create");
     std::fs::write(
-        root.join("我的覆盖层/test.txt"),
+        root.join("my-override/test.txt"),
         "custom-override
 ",
     )
-    .expect("写得下");
+    .expect("can write");
 
     assert!(orionml(&root, &["build"]).status.success());
     assert_eq!(
         std::fs::read_to_string(root.join("build/test.txt"))
-            .expect("读得动")
+            .expect("can read")
             .trim(),
         "custom-override"
     );
@@ -561,21 +605,21 @@ fn a_symlink_in_the_override_is_not_copied() {
     let dir = empty_dir();
     let root = init(dir.path());
     let config = root.join("oriondocs.toml");
-    let text = std::fs::read_to_string(&config).expect("读得动");
-    std::fs::write(&config, format!("{text}\noverride_dir = \"override\"\n")).expect("改得下");
+    let text = std::fs::read_to_string(&config).expect("can read");
+    std::fs::write(&config, format!("{text}\noverride_dir = \"override\"\n")).expect("can modify");
 
-    std::fs::create_dir_all(root.join("override")).expect("建得出");
-    std::fs::write(dir.path().join("secret.txt"), "不该进产物").expect("写得下");
+    std::fs::create_dir_all(root.join("override")).expect("can create");
+    std::fs::write(dir.path().join("secret.txt"), "must not enter output").expect("can write");
     std::os::unix::fs::symlink(
         dir.path().join("secret.txt"),
         root.join("override/leak.txt"),
     )
-    .expect("建得出符号链接");
+    .expect("can create symlink");
 
     assert!(orionml(&root, &["build"]).status.success());
     assert!(
         !root.join("build/leak.txt").exists(),
-        "覆盖层里的符号链接不该被拷进产物"
+        "symlinks in the override should not be copied into output"
     );
 }
 
@@ -596,11 +640,11 @@ fn a_binary_favicon_is_copied_and_linked() {
         0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
         0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
     ];
-    std::fs::create_dir_all(root.join("assets")).expect("建得出");
-    std::fs::write(root.join("assets/icon.png"), PNG).expect("写得下");
+    std::fs::create_dir_all(root.join("assets")).expect("can create");
+    std::fs::write(root.join("assets/icon.png"), PNG).expect("can write");
 
     let config = root.join("oriondocs.toml");
-    let text = std::fs::read_to_string(&config).expect("读得动");
+    let text = std::fs::read_to_string(&config).expect("can read");
     std::fs::write(
         &config,
         text.replace(
@@ -608,34 +652,35 @@ fn a_binary_favicon_is_copied_and_linked() {
             "favicon = \"assets/icon.png\"",
         ),
     )
-    .expect("改得下");
+    .expect("can modify");
 
     // Previously this failed with "stream did not contain valid UTF-8"
     let out = orionml(&root, &["build"]);
     assert!(
         out.status.success(),
-        "二进制 favicon 该能 build：{}",
+        "binary favicon should build: {}",
         stderr_of(&out)
     );
 
     // The file is copied into `assets/` **byte for byte**
-    let copied = std::fs::read(root.join("build/assets/icon.png")).expect("读得动");
-    assert_eq!(copied, PNG, "拷出来的字节该与源文件一致");
+    let copied = std::fs::read(root.join("build/assets/icon.png")).expect("can read");
+    assert_eq!(copied, PNG, "copied bytes should match the source file");
 
     // Every page carries that `<link>`, with the address counted correctly for its depth
-    let home = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
+    let home = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
     assert!(
         home.contains(r#"<link rel="icon" href="assets/icon.png">"#),
         "{home}"
     );
 
     // Deep page: the address must go up enough levels (one short and the icon 404s while the page still builds with no error)
-    assert!(orionml(&root, &["new", "指南/安装"]).status.success());
+    assert!(orionml(&root, &["new", "guide/install"]).status.success());
     assert!(orionml(&root, &["build"]).status.success());
-    let deep = std::fs::read_to_string(root.join("build/指南/安装/index.html")).expect("读得动");
+    let deep =
+        std::fs::read_to_string(root.join("build/guide/install/index.html")).expect("can read");
     assert!(
         deep.contains(r#"<link rel="icon" href="../../assets/icon.png">"#),
-        "深层页的图标地址要数对层数：{deep}"
+        "deep page icon address must count levels correctly: {deep}"
     );
 }
 
@@ -646,10 +691,11 @@ fn without_a_favicon_there_is_no_icon_link() {
     let root = init(dir.path());
     // The skeleton configures favicon — remove it to verify "not shown when not provided"
     let config = root.join("oriondocs.toml");
-    let text = std::fs::read_to_string(&config).expect("读得动");
-    std::fs::write(&config, text.replace("favicon = \"assets/logo.svg\"\n", "")).expect("改得下");
+    let text = std::fs::read_to_string(&config).expect("can read");
+    std::fs::write(&config, text.replace("favicon = \"assets/logo.svg\"\n", ""))
+        .expect("can modify");
     assert!(orionml(&root, &["build"]).status.success());
-    let home = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
+    let home = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
     assert!(!home.contains("rel=\"icon\""), "{home}");
 }
 
@@ -660,18 +706,18 @@ fn a_favicon_that_cannot_be_read_is_refused() {
     let dir = empty_dir();
     let root = init(dir.path());
     let config = root.join("oriondocs.toml");
-    let text = std::fs::read_to_string(&config).expect("读得动");
+    let text = std::fs::read_to_string(&config).expect("can read");
     std::fs::write(
         &config,
         text.replace(
             "favicon = \"assets/logo.svg\"",
-            "favicon = \"assets/没有这个.png\"",
+            "favicon = \"assets/missing-icon.png\"",
         ),
     )
-    .expect("改得下");
+    .expect("can modify");
 
     let out = orionml(&root, &["build"]);
-    assert!(!out.status.success(), "读不到的 favicon 该报错");
+    assert!(!out.status.success(), "unreadable favicon should error");
     let message = stderr_of(&out);
     assert!(message.contains("favicon"), "{message}");
 }
@@ -681,11 +727,11 @@ fn a_favicon_that_cannot_be_read_is_refused() {
 fn a_favicon_may_not_take_over_a_built_in_asset() {
     let dir = empty_dir();
     let root = init(dir.path());
-    std::fs::create_dir(root.join("other")).expect("建得出");
-    std::fs::write(root.join("other/orionml.js"), "body { color: red; }").expect("写得下");
+    std::fs::create_dir(root.join("other")).expect("can create");
+    std::fs::write(root.join("other/orionml.js"), "body { color: red; }").expect("can write");
 
     let config = root.join("oriondocs.toml");
-    let text = std::fs::read_to_string(&config).expect("读得动");
+    let text = std::fs::read_to_string(&config).expect("can read");
     std::fs::write(
         &config,
         text.replace(
@@ -693,12 +739,15 @@ fn a_favicon_may_not_take_over_a_built_in_asset() {
             "favicon = \"other/orionml.js\"",
         ),
     )
-    .expect("改得下");
+    .expect("can modify");
 
     let out = orionml(&root, &["build"]);
-    assert!(!out.status.success(), "同名资源该被拒绝");
+    assert!(
+        !out.status.success(),
+        "asset with the same name should be rejected"
+    );
     let message = stderr_of(&out);
-    assert!(message.contains("拒绝覆盖"), "{message}");
+    assert!(message.contains("refusing to overwrite"), "{message}");
     assert!(message.contains("orionml.js"), "{message}");
 }
 
@@ -707,22 +756,22 @@ fn a_favicon_may_not_take_over_a_built_in_asset() {
 fn a_favicon_and_logo_may_share_one_file() {
     let dir = empty_dir();
     let root = init(dir.path());
-    std::fs::create_dir_all(root.join("assets")).expect("建得出");
-    std::fs::write(root.join("assets/icon.svg"), "<svg/>").expect("写得下");
+    std::fs::create_dir_all(root.join("assets")).expect("can create");
+    std::fs::write(root.join("assets/icon.svg"), "<svg/>").expect("can write");
 
     let config = root.join("oriondocs.toml");
-    let text = std::fs::read_to_string(&config).expect("读得动");
+    let text = std::fs::read_to_string(&config).expect("can read");
     let text = text
         .replace(
             "favicon = \"assets/logo.svg\"",
             "favicon = \"assets/icon.svg\"",
         )
         .replace("logo = \"assets/logo.svg\"", "logo = \"assets/icon.svg\"");
-    std::fs::write(&config, text).expect("改得下");
+    std::fs::write(&config, text).expect("can modify");
 
     let out = orionml(&root, &["build"]);
     assert!(out.status.success(), "{}", stderr_of(&out));
-    let home = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
+    let home = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
     assert!(
         home.contains(r#"<link rel="icon" href="assets/icon.svg">"#),
         "{home}"
@@ -740,39 +789,41 @@ fn a_logo_lands_next_to_the_site_name() {
     let dir = empty_dir();
     let root = init(dir.path());
 
-    std::fs::create_dir_all(root.join("assets")).expect("建得出");
-    std::fs::write(root.join("assets/logo.svg"), "<svg/>").expect("写得下");
+    std::fs::create_dir_all(root.join("assets")).expect("can create");
+    std::fs::write(root.join("assets/logo.svg"), "<svg/>").expect("can write");
 
     let config = root.join("oriondocs.toml");
-    let text = std::fs::read_to_string(&config).expect("读得动");
+    let text = std::fs::read_to_string(&config).expect("can read");
     // The skeleton configures both favicon and logo; this test keeps only the logo
-    std::fs::write(&config, text.replace("favicon = \"assets/logo.svg\"\n", "")).expect("改得下");
+    std::fs::write(&config, text.replace("favicon = \"assets/logo.svg\"\n", ""))
+        .expect("can modify");
 
     let out = orionml(&root, &["build"]);
     assert!(out.status.success(), "{}", stderr_of(&out));
     assert!(
         root.join("build/assets/logo.svg").is_file(),
-        "logo 该被拷进 assets"
+        "logo should be copied into assets"
     );
 
-    let home = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
+    let home = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
     // logo and favicon are two things: with only logo configured, the icon is in the top bar and the tab has no link
     assert!(
         home.contains(r#"<img class="orionml-bar__logo" src="assets/logo.svg" alt="">"#),
-        "顶栏该有那个图标：{home}"
+        "top bar should have that icon: {home}"
     );
     assert!(
         !home.contains("rel=\"icon\""),
-        "没配 favicon 就不该有那个 link：{home}"
+        "without favicon there should be no such link: {home}"
     );
 
     // On deep pages the address must count the levels correctly
-    assert!(orionml(&root, &["new", "指南/安装"]).status.success());
+    assert!(orionml(&root, &["new", "guide/install"]).status.success());
     assert!(orionml(&root, &["build"]).status.success());
-    let deep = std::fs::read_to_string(root.join("build/指南/安装/index.html")).expect("读得动");
+    let deep =
+        std::fs::read_to_string(root.join("build/guide/install/index.html")).expect("can read");
     assert!(
         deep.contains(r#"<img class="orionml-bar__logo" src="../../assets/logo.svg" alt="">"#),
-        "深层页的图标地址要数对层数：{deep}"
+        "deep page icon address must count levels correctly: {deep}"
     );
 }
 
@@ -782,11 +833,11 @@ fn logo_and_favicon_can_point_at_the_same_file() {
     let dir = empty_dir();
     let root = init(dir.path());
 
-    std::fs::create_dir_all(root.join("assets")).expect("建得出");
-    std::fs::write(root.join("assets/icon.svg"), "<svg/>").expect("写得下");
+    std::fs::create_dir_all(root.join("assets")).expect("can create");
+    std::fs::write(root.join("assets/icon.svg"), "<svg/>").expect("can write");
 
     let config = root.join("oriondocs.toml");
-    let text = std::fs::read_to_string(&config).expect("读得动");
+    let text = std::fs::read_to_string(&config).expect("can read");
     std::fs::write(
         &config,
         text.replace(
@@ -795,11 +846,11 @@ fn logo_and_favicon_can_point_at_the_same_file() {
         )
         .replace("logo = \"assets/logo.svg\"", "logo = \"assets/icon.svg\""),
     )
-    .expect("改得下");
+    .expect("can modify");
 
     let out = orionml(&root, &["build"]);
     assert!(out.status.success(), "{}", stderr_of(&out));
-    let home = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
+    let home = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
     assert!(
         home.contains(r#"<link rel="icon" href="assets/icon.svg">"#),
         "{home}"
@@ -817,15 +868,18 @@ fn without_a_logo_the_title_still_shows() {
     let root = init(dir.path());
     // The skeleton configures logo — remove it to verify "not shown when not provided"
     let config = root.join("oriondocs.toml");
-    let text = std::fs::read_to_string(&config).expect("读得动");
-    std::fs::write(&config, text.replace("logo = \"assets/logo.svg\"\n", "")).expect("改得下");
+    let text = std::fs::read_to_string(&config).expect("can read");
+    std::fs::write(&config, text.replace("logo = \"assets/logo.svg\"\n", "")).expect("can modify");
     assert!(orionml(&root, &["build"]).status.success());
-    let home = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
+    let home = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
     assert!(
         !home.contains("orionml-bar__logo"),
-        "不该凭空有那个图标：{home}"
+        "should not have that icon out of nowhere: {home}"
     );
-    assert!(home.contains("orionml-bar__title"), "站点名照旧：{home}");
+    assert!(
+        home.contains("orionml-bar__title"),
+        "site name stays the same: {home}"
+    );
 }
 
 /// `-C, --dir`: **can work from outside the project** — finding the project, creating pages, and producing output all start from it,
@@ -835,35 +889,44 @@ fn the_workdir_flag_lets_you_work_from_outside_the_project() {
     let dir = empty_dir();
     let root = init(dir.path());
     // The process deliberately stays outside the project: without `-C`, not even `oriondocs.toml` would be found here
-    let elsewhere = dir.path().join("别处");
-    std::fs::create_dir(&elsewhere).expect("造得出别处");
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).expect("can create elsewhere");
     let at = root.display().to_string();
 
-    let out = orionml(&elsewhere, &["-C", &at, "new", "甲"]);
-    assert!(out.status.success(), "new 失败：{}", stderr_of(&out));
+    let out = orionml(&elsewhere, &["-C", &at, "new", "alpha"]);
+    assert!(out.status.success(), "new failed: {}", stderr_of(&out));
     assert!(
-        root.join("pages/甲.orionml").is_file(),
-        "那一页该落在项目里"
+        root.join("pages/alpha.orionml").is_file(),
+        "that page should land in the project"
     );
-    assert!(!elsewhere.join("pages").exists(), "不该落到进程当前目录下");
+    assert!(
+        !elsewhere.join("pages").exists(),
+        "should not land in the process's current directory"
+    );
 
     let out = orionml(&elsewhere, &["-C", &at, "build"]);
-    assert!(out.status.success(), "build 失败：{}", stderr_of(&out));
-    assert!(root.join("build/index.html").is_file(), "产物该落在项目里");
-    assert!(!elsewhere.join("build").exists(), "产物不该长在别处");
+    assert!(out.status.success(), "build failed: {}", stderr_of(&out));
+    assert!(
+        root.join("build/index.html").is_file(),
+        "output should land in the project"
+    );
+    assert!(
+        !elsewhere.join("build").exists(),
+        "output should not appear elsewhere"
+    );
 }
 
 /// If the directory can't be entered, say **immediately** which directory — don't let every later path report "cannot find oriondocs.toml"
 #[test]
 fn the_workdir_flag_says_so_when_the_directory_is_not_there() {
     let dir = empty_dir();
-    let out = orionml(dir.path(), &["-C", "压根没有的目录", "build"]);
-    assert!(!out.status.success(), "进不去就该失败");
+    let out = orionml(dir.path(), &["-C", "no-such-directory", "build"]);
+    assert!(!out.status.success(), "failure to enter should fail");
     let message = stderr_of(&out);
-    assert!(message.contains("压根没有的目录"), "{message}");
+    assert!(message.contains("no-such-directory"), "{message}");
     assert!(
         !message.contains("oriondocs.toml"),
-        "还没走到找项目那一步：{message}"
+        "should not reach the find-project step yet: {message}"
     );
 }
 
@@ -872,19 +935,22 @@ fn the_workdir_flag_says_so_when_the_directory_is_not_there() {
 #[test]
 fn init_builds_into_the_workdir_rather_than_the_process_dir() {
     let dir = empty_dir();
-    let base = dir.path().join("某处");
-    std::fs::create_dir(&base).expect("造得出某处");
-    let elsewhere = dir.path().join("别处");
-    std::fs::create_dir(&elsewhere).expect("造得出别处");
+    let base = dir.path().join("somewhere");
+    std::fs::create_dir(&base).expect("can create somewhere");
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).expect("can create elsewhere");
 
     let at = base.display().to_string();
-    let out = orionml(&elsewhere, &["-C", &at, "init", "子站"]);
-    assert!(out.status.success(), "init 失败：{}", stderr_of(&out));
+    let out = orionml(&elsewhere, &["-C", &at, "init", "subsite"]);
+    assert!(out.status.success(), "init failed: {}", stderr_of(&out));
     assert!(
-        base.join("子站/oriondocs.toml").is_file(),
-        "该建在 -C 那个目录里"
+        base.join("subsite/oriondocs.toml").is_file(),
+        "should be created in the -C directory"
     );
-    assert!(!elsewhere.join("子站").exists(), "不该长在进程当前目录下");
+    assert!(
+        !elsewhere.join("subsite").exists(),
+        "should not be created in the process's current directory"
+    );
 }
 
 /// `--jobs` is only parallelism and must not change the output: the same project built with 1 and 4 threads is byte-for-byte identical
@@ -896,18 +962,18 @@ fn jobs_do_not_change_the_output() {
         let mut out = BTreeMap::new();
         let mut queue = vec![dir.to_path_buf()];
         while let Some(path) = queue.pop() {
-            for entry in std::fs::read_dir(&path).expect("读得动目录") {
-                let entry = entry.expect("读得动条目");
+            for entry in std::fs::read_dir(&path).expect("can read directory") {
+                let entry = entry.expect("can read entry");
                 let path = entry.path();
                 if path.is_dir() {
                     queue.push(path);
                 } else {
                     let key = path
                         .strip_prefix(dir)
-                        .expect("在产物里")
+                        .expect("within output")
                         .to_string_lossy()
                         .into_owned();
-                    let bytes = std::fs::read(&path).expect("读得动文件");
+                    let bytes = std::fs::read(&path).expect("can read file");
                     let normalized = if key.ends_with(".html") {
                         let text = String::from_utf8_lossy(&bytes).into_owned();
                         if let (Some(start), Some(end)) = (
@@ -936,17 +1002,20 @@ fn jobs_do_not_change_the_output() {
     let root = init(dir.path());
     for index in 0..8 {
         std::fs::write(
-            root.join(format!("pages/页{index}.orionml")),
-            format!("# 页 {index}\n\n::note:\n  第 {index} 页的正文。\n\n::css:\n  .p{index} {{ color: red; }}\n"),
+            root.join(format!("pages/page{index}.orionml")),
+            format!("# Page {index}\n\n::note:\n  Body of page {index}.\n\n::css:\n  .p{index} {{ color: red; }}\n"),
         )
-        .expect("写得下");
+        .expect("can write");
     }
 
     assert!(orionml(&root, &["build", "--jobs", "1"]).status.success());
     let one = snapshot(&root.join("build"));
     assert!(orionml(&root, &["build", "--jobs", "4"]).status.success());
     let four = snapshot(&root.join("build"));
-    assert_eq!(one, four, "并行与单线程的产物该完全一致");
+    assert_eq!(
+        one, four,
+        "parallel and single-threaded outputs should be identical"
+    );
 }
 
 /// `--clean` must not delete outside the project: `build_dir = "../victim"` must error before deleting anything
@@ -955,27 +1024,27 @@ fn clean_refuses_a_build_dir_outside_the_project() {
     let dir = empty_dir();
     let root = init(dir.path());
     let victim = dir.path().join("victim");
-    std::fs::create_dir_all(&victim).expect("建得出");
-    std::fs::write(victim.join("keep.txt"), "重要文件").expect("写得下");
+    std::fs::create_dir_all(&victim).expect("can create");
+    std::fs::write(victim.join("keep.txt"), "important file").expect("can write");
 
     let config = root.join("oriondocs.toml");
-    let text = std::fs::read_to_string(&config).expect("读得动");
+    let text = std::fs::read_to_string(&config).expect("can read");
     std::fs::write(
         &config,
         text.replace("build_dir = \"build\"", "build_dir = \"../victim\""),
     )
-    .expect("改得下");
+    .expect("can modify");
 
     let out = orionml(&root, &["build", "--clean"]);
-    assert!(!out.status.success(), "该拒绝：{out:?}");
+    assert!(!out.status.success(), "should reject: {out:?}");
     let stderr = stderr_of(&out);
     assert!(
-        stderr.contains("site_dir") || stderr.contains("项目"),
+        stderr.contains("site_dir") || stderr.contains("project"),
         "{stderr}"
     );
     assert!(
         victim.join("keep.txt").is_file(),
-        "项目外的目录不该被清：{}",
+        "a directory outside the project should not be cleaned: {}",
         victim.display()
     );
 }
@@ -987,23 +1056,29 @@ fn a_failed_build_leaves_the_previous_site_untouched() {
     let root = init(dir.path());
     assert!(orionml(&root, &["build"]).status.success());
 
-    let before = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
+    let before = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
     // Not valid UTF-8: reading this page fails the entire build
-    std::fs::write(root.join("pages/坏页.orionml"), [0xff, 0xfe, 0xfd]).expect("写得下");
+    std::fs::write(root.join("pages/broken-page.orionml"), [0xff, 0xfe, 0xfd]).expect("can write");
 
     let out = orionml(&root, &["build"]);
-    assert!(!out.status.success(), "该失败：{out:?}");
+    assert!(!out.status.success(), "should fail: {out:?}");
 
-    let after = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
-    assert_eq!(before, after, "失败的构建不该动旧站点");
-    assert!(!root.join("build/坏页/index.html").exists());
+    let after = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
+    assert_eq!(
+        before, after,
+        "a failed build should not touch the old site"
+    );
+    assert!(!root.join("build/broken-page/index.html").exists());
     let stray: Vec<String> = std::fs::read_dir(&root)
-        .expect("读得动项目根")
+        .expect("can read project root")
         .filter_map(Result::ok)
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .filter(|name| name.starts_with(".build.orionml-"))
         .collect();
-    assert!(stray.is_empty(), "临时/备份目录不该留在项目里：{stray:?}");
+    assert!(
+        stray.is_empty(),
+        "temp/backup directories should not remain in the project: {stray:?}"
+    );
 }
 
 /// `build` is a **full directory replacement**: files left from last time that aren't generated this time must not remain in output
@@ -1013,11 +1088,11 @@ fn a_rebuild_replaces_the_whole_site_dir() {
     let root = init(dir.path());
     assert!(orionml(&root, &["build"]).status.success());
 
-    std::fs::write(root.join("build/旧文件.txt"), "上一版").expect("写得下");
+    std::fs::write(root.join("build/old-file.txt"), "previous version").expect("can write");
     assert!(orionml(&root, &["build"]).status.success());
     assert!(
-        !root.join("build/旧文件.txt").exists(),
-        "不在这一版产物里的文件应当消失"
+        !root.join("build/old-file.txt").exists(),
+        "files not in this build's output should disappear"
     );
 }
 
@@ -1030,43 +1105,48 @@ fn custom_css_is_inlined_once_and_js_is_extracted() {
     // Home page has two identical ::css blocks, plus one ::js
     std::fs::write(
         root.join("pages/index.orionml"),
-        "# 首页\n\n::css:\n  .custom { color: red; }\n\n::css:\n  .custom { color: red; }\n\n::js:\n  console.log(1);\n",
+        "# Home\n\n::css:\n  .custom { color: red; }\n\n::css:\n  .custom { color: red; }\n\n::js:\n  console.log(1);\n",
     )
-    .expect("写得下");
+    .expect("can write");
 
     // A nested page references the same ::css
-    std::fs::create_dir_all(root.join("pages/指南")).expect("造得出目录");
+    std::fs::create_dir_all(root.join("pages/guide")).expect("can create directory");
     std::fs::write(
-        root.join("pages/指南/页.orionml"),
-        "# 另一页\n\n::css:\n  .custom { color: red; }\n",
+        root.join("pages/guide/page.orionml"),
+        "# Another Page\n\n::css:\n  .custom { color: red; }\n",
     )
-    .expect("写得下");
+    .expect("can write");
 
     let out = orionml(&root, &["build"]);
-    assert!(out.status.success(), "build 失败：{}", stderr_of(&out));
+    assert!(out.status.success(), "build failed: {}", stderr_of(&out));
 
     // Only one js asset file remains (`orionml.js` is the default script and doesn't count)
     let mut extracted: Vec<String> = std::fs::read_dir(root.join("build/assets"))
-        .expect("有 assets 目录")
+        .expect("has an assets directory")
         .filter_map(|entry| entry.ok())
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .filter(|name| name.starts_with("orionml-") && name != "orionml.js")
         .collect();
     extracted.sort();
-    assert_eq!(extracted.len(), 1, "该只有一份 js：{extracted:?}");
+    assert_eq!(
+        extracted.len(),
+        1,
+        "there should be only one js: {extracted:?}"
+    );
 
     // The home page's ::css goes into <style> in head; duplicate content appears only once
-    let index = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
+    let index = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
     assert!(!index.contains("href=\"assets/orionml-"), "{index}");
     assert!(index.contains("src=\"assets/orionml-"), "{index}");
     assert_eq!(
         index.matches(".custom { color: red; }").count(),
         1,
-        "重复的 ::css 只该出现一次：{index}"
+        "duplicate ::css should appear only once: {index}"
     );
 
     // Nested page also puts its styles in its own head
-    let nested = std::fs::read_to_string(root.join("build/指南/页/index.html")).expect("读得动");
+    let nested =
+        std::fs::read_to_string(root.join("build/guide/page/index.html")).expect("can read");
     assert!(nested.contains(".custom { color: red; }"), "{nested}");
 }
 
@@ -1078,14 +1158,14 @@ fn deferred_tab_assets_build_as_static_files() {
     let root = init(dir.path());
     std::fs::write(
         root.join("pages/index.orionml"),
-        "# 首页\n\n::tabs default=1:\n  [北岸]\n    ::css:\n      .north-only { color: red; }\n    ::js:\n      console.log(\"north\");\n  [南岸]\n    ::css:\n      .south-only { color: blue; }\n",
+        "# Home\n\n::tabs default=1:\n  [North]\n    ::css:\n      .north-only { color: red; }\n    ::js:\n      console.log(\"north\");\n  [South]\n    ::css:\n      .south-only { color: blue; }\n",
     )
-    .expect("写得下");
+    .expect("can write");
 
     let out = orionml(&root, &["build"]);
-    assert!(out.status.success(), "build 失败：{}", stderr_of(&out));
+    assert!(out.status.success(), "build failed: {}", stderr_of(&out));
 
-    let html = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
+    let html = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
     assert!(html.contains(r#"data-orionml-group="tabs-1""#), "{html}");
     assert!(html.contains(r#"data-orionml-asset="css""#), "{html}");
     assert!(html.contains(r#"data-orionml-asset="js""#), "{html}");
@@ -1105,7 +1185,7 @@ fn deferred_tab_assets_build_as_static_files() {
     let mut css = 0;
     let mut js = 0;
     for entry in std::fs::read_dir(&assets)
-        .expect("读得动")
+        .expect("can read")
         .filter_map(Result::ok)
     {
         let path = entry.path();
@@ -1117,8 +1197,8 @@ fn deferred_tab_assets_build_as_static_files() {
             js += 1;
         }
     }
-    assert_eq!(css, 2, "两份面板 CSS 都该落盘");
-    assert_eq!(js, 1, "面板脚本该落盘");
+    assert_eq!(css, 2, "both panel CSS files should be written");
+    assert_eq!(js, 1, "panel script should be written");
 }
 
 /// Title comes from the heading structure in the render report: indented `#` counts too, no longer relying on column-start scanning
@@ -1126,11 +1206,15 @@ fn deferred_tab_assets_build_as_static_files() {
 fn an_indented_heading_becomes_the_page_title() {
     let dir = empty_dir();
     let root = init(dir.path());
-    std::fs::write(root.join("pages/甲.orionml"), "   # 缩进标题\n\n正文\n").expect("写得下");
+    std::fs::write(
+        root.join("pages/alpha.orionml"),
+        "   # Indented Title\n\nBody text\n",
+    )
+    .expect("can write");
     let out = orionml(&root, &["build"]);
-    assert!(out.status.success(), "build 失败：{}", stderr_of(&out));
-    let html = std::fs::read_to_string(root.join("build/甲/index.html")).expect("读得动");
-    assert!(html.contains("<title>缩进标题"), "{html}");
+    assert!(out.status.success(), "build failed: {}", stderr_of(&out));
+    let html = std::fs::read_to_string(root.join("build/alpha/index.html")).expect("can read");
+    assert!(html.contains("<title>Indented Title"), "{html}");
     assert!(html.contains("<h1"), "{html}");
 }
 
@@ -1141,15 +1225,18 @@ fn code_that_looks_like_a_problem_box_is_not_counted() {
     let dir = empty_dir();
     let root = init(dir.path());
     std::fs::write(
-        root.join("pages/甲.orionml"),
-        "正文里写着 template--problem。\n\n```html\n<div class=\"orionml-template--unknown\">x</div>\n```\n",
+        root.join("pages/alpha.orionml"),
+        "Body text mentions template--problem.\n\n```html\n<div class=\"orionml-template--unknown\">x</div>\n```\n",
     )
-    .expect("写得下");
+    .expect("can write");
     let out = orionml(&root, &["build"]);
-    assert!(out.status.success(), "build 失败：{}", stderr_of(&out));
+    assert!(out.status.success(), "build failed: {}", stderr_of(&out));
     let report = stderr_of(&out);
-    assert!(!report.contains("块有问题"), "{report}");
-    assert!(report.contains("没有红链，也没有块问题"), "{report}");
+    assert!(!report.contains("problems with blocks"), "{report}");
+    assert!(
+        report.contains("No broken links and no block problems."),
+        "{report}"
+    );
 }
 
 /// The `pages_dir` in config is itself a symlink pointing outside the project: refuse before reading any page
@@ -1157,16 +1244,19 @@ fn code_that_looks_like_a_problem_box_is_not_counted() {
 fn a_symlinked_pages_dir_is_refused() {
     let dir = empty_dir();
     let root = init(dir.path());
-    std::fs::rename(root.join("pages"), root.join("real-pages")).expect("挪得动");
+    std::fs::rename(root.join("pages"), root.join("real-pages")).expect("can move");
     std::os::unix::fs::symlink(root.join("real-pages"), root.join("pages"))
-        .expect("建得出符号链接");
+        .expect("can create symlink");
 
     let out = orionml(&root, &["build"]);
-    assert!(!out.status.success(), "该拒绝：{out:?}");
+    assert!(!out.status.success(), "should reject: {out:?}");
     let message = stderr_of(&out);
     assert!(message.contains("pages_dir"), "{message}");
-    assert!(message.contains("符号链接"), "{message}");
-    assert!(!root.join("build/index.html").is_file(), "不该出站点");
+    assert!(message.contains("symlink"), "{message}");
+    assert!(
+        !root.join("build/index.html").is_file(),
+        "site should not be produced"
+    );
 }
 
 /// Absolute paths likewise cannot lead the build outside the project
@@ -1175,9 +1265,9 @@ fn an_absolute_config_path_is_refused() {
     let dir = empty_dir();
     let root = init(dir.path());
     let outside = dir.path().join("outside");
-    std::fs::create_dir_all(&outside).expect("建得出");
+    std::fs::create_dir_all(&outside).expect("can create");
     let config = root.join("oriondocs.toml");
-    let text = std::fs::read_to_string(&config).expect("读得动");
+    let text = std::fs::read_to_string(&config).expect("can read");
     std::fs::write(
         &config,
         text.replace(
@@ -1185,14 +1275,17 @@ fn an_absolute_config_path_is_refused() {
             &format!("build_dir = \"{}\"", outside.display()),
         ),
     )
-    .expect("改得下");
+    .expect("can modify");
 
     let out = orionml(&root, &["build"]);
-    assert!(!out.status.success(), "该拒绝：{out:?}");
+    assert!(!out.status.success(), "should reject: {out:?}");
     let message = stderr_of(&out);
     assert!(message.contains("build_dir"), "{message}");
-    assert!(message.contains("绝对路径"), "{message}");
-    assert!(!outside.join("index.html").exists(), "不该写到项目外");
+    assert!(message.contains("absolute path"), "{message}");
+    assert!(
+        !outside.join("index.html").exists(),
+        "should not write outside the project"
+    );
 }
 
 /// `oriondocs new` page names may include subdirectories, but if that level is a symlink, files must not be written outside the project
@@ -1201,14 +1294,17 @@ fn new_refuses_a_symlinked_subdirectory() {
     let dir = empty_dir();
     let root = init(dir.path());
     let outside = dir.path().join("outside");
-    std::fs::create_dir_all(&outside).expect("建得出");
-    std::os::unix::fs::symlink(&outside, root.join("pages/链接")).expect("建得出符号链接");
+    std::fs::create_dir_all(&outside).expect("can create");
+    std::os::unix::fs::symlink(&outside, root.join("pages/link")).expect("can create symlink");
 
-    let out = orionml(&root, &["new", "链接/新页"]);
-    assert!(!out.status.success(), "该拒绝：{out:?}");
+    let out = orionml(&root, &["new", "link/new-page"]);
+    assert!(!out.status.success(), "should reject: {out:?}");
     let message = stderr_of(&out);
-    assert!(message.contains("符号链接"), "{message}");
-    assert!(!outside.join("新页.orionml").exists(), "不该写到项目外");
+    assert!(message.contains("symlink"), "{message}");
+    assert!(
+        !outside.join("new-page.orionml").exists(),
+        "should not write outside the project"
+    );
 }
 
 /// Extra CSS in config is also within the run-directory boundary — never read anything outside the project
@@ -1216,14 +1312,18 @@ fn new_refuses_a_symlinked_subdirectory() {
 fn extra_css_outside_the_project_is_refused() {
     let dir = empty_dir();
     let root = init(dir.path());
-    let outside = dir.path().join("外面.css");
-    std::fs::write(&outside, "body { color: red }").expect("写得下");
+    let outside = dir.path().join("outside.css");
+    std::fs::write(&outside, "body { color: red }").expect("can write");
     let config = root.join("oriondocs.toml");
-    let text = std::fs::read_to_string(&config).expect("读得动");
-    std::fs::write(&config, format!("{text}\nextra_css = [\"../外面.css\"]\n")).expect("改得下");
+    let text = std::fs::read_to_string(&config).expect("can read");
+    std::fs::write(
+        &config,
+        format!("{text}\nextra_css = [\"../outside.css\"]\n"),
+    )
+    .expect("can modify");
 
     let out = orionml(&root, &["build"]);
-    assert!(!out.status.success(), "该拒绝：{out:?}");
+    assert!(!out.status.success(), "should reject: {out:?}");
     let message = stderr_of(&out);
     assert!(message.contains("extra_css[0]"), "{message}");
     assert!(message.contains(".."), "{message}");
@@ -1234,20 +1334,20 @@ fn extra_css_outside_the_project_is_refused() {
 fn a_symlinked_config_file_is_refused() {
     let dir = empty_dir();
     let root = init(dir.path());
-    let outside = dir.path().join("外面.toml");
-    std::fs::rename(root.join("oriondocs.toml"), &outside).expect("挪得动");
-    std::os::unix::fs::symlink(&outside, root.join("oriondocs.toml")).expect("建得出符号链接");
+    let outside = dir.path().join("outside.toml");
+    std::fs::rename(root.join("oriondocs.toml"), &outside).expect("can move");
+    std::os::unix::fs::symlink(&outside, root.join("oriondocs.toml")).expect("can create symlink");
 
     let out = orionml(&root, &["build"]);
-    assert!(!out.status.success(), "该拒绝：{out:?}");
+    assert!(!out.status.success(), "should reject: {out:?}");
     let message = stderr_of(&out);
-    assert!(message.contains("符号链接"), "{message}");
+    assert!(message.contains("symlink"), "{message}");
 }
 
 /// Change footer in `oriondocs.toml`, keeping all other content as-is
 fn set_footer(root: &Path, footer: &str) {
     let config = root.join("oriondocs.toml");
-    let text = std::fs::read_to_string(&config).expect("读得动");
+    let text = std::fs::read_to_string(&config).expect("can read");
     let escaped = footer
         .replace('\\', "\\\\")
         .replace('"', "\\\"")
@@ -1261,7 +1361,7 @@ fn set_footer(root: &Path, footer: &str) {
         }
         changed.push('\n');
     }
-    std::fs::write(config, changed).expect("改得下");
+    std::fs::write(config, changed).expect("can modify");
 }
 
 /// footer allows inline Markdown; the rendered result must not be wrapped in another `<p>`
@@ -1269,18 +1369,18 @@ fn set_footer(root: &Path, footer: &str) {
 fn footer_markdown_is_rendered_inline() {
     let dir = empty_dir();
     let root = init(dir.path());
-    set_footer(&root, "底栏 **粗体**");
+    set_footer(&root, "Footer **bold**");
 
     let out = orionml(&root, &["build"]);
-    assert!(out.status.success(), "build 失败：{}", stderr_of(&out));
-    let html = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
+    assert!(out.status.success(), "build failed: {}", stderr_of(&out));
+    let html = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
     assert!(
-        html.contains("orionml-foot__text\">底栏 <strong>粗体</strong></span>"),
-        "footer 没有行内渲染：{html}"
+        html.contains("orionml-foot__text\">Footer <strong>bold</strong></span>"),
+        "footer is not rendered inline: {html}"
     );
     assert!(
         !html.contains("orionml-foot__text\"><p>"),
-        "footer 里不该再套段落：{html}"
+        "footer should not wrap another paragraph: {html}"
     );
 }
 
@@ -1289,12 +1389,15 @@ fn footer_markdown_is_rendered_inline() {
 fn a_block_footer_is_refused() {
     let dir = empty_dir();
     let root = init(dir.path());
-    set_footer(&root, "底栏\n::element tag=div:\n  块");
+    set_footer(&root, "Footer\n::element tag=div:\n  block");
 
     let out = orionml(&root, &["build"]);
-    assert!(!out.status.success(), "该拒绝：{out:?}");
+    assert!(!out.status.success(), "should reject: {out:?}");
     let message = stderr_of(&out);
-    assert!(message.contains("footer 只支持行内内容"), "{message}");
+    assert!(
+        message.contains("footer only supports inline content"),
+        "{message}"
+    );
 }
 
 /// Internal links in footer also use the project resolver, with addresses computed for the current page's depth
@@ -1302,23 +1405,24 @@ fn a_block_footer_is_refused() {
 fn footer_internal_links_use_the_page_resolver() {
     let dir = empty_dir();
     let root = init(dir.path());
-    let new = orionml(&root, &["new", "指南/安装"]);
-    assert!(new.status.success(), "new 失败：{}", stderr_of(&new));
-    set_footer(&root, "去 [[index]]");
+    let new = orionml(&root, &["new", "guide/install"]);
+    assert!(new.status.success(), "new failed: {}", stderr_of(&new));
+    set_footer(&root, "Go to [[index]]");
 
     let out = orionml(&root, &["build"]);
-    assert!(out.status.success(), "build 失败：{}", stderr_of(&out));
-    let home = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
+    assert!(out.status.success(), "build failed: {}", stderr_of(&out));
+    let home = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
     assert!(
         home.contains(
-            "orionml-foot__text\">去 <a class=\"orionml-wikilink\" data-orionml-doc=\"index\" href=\"./\""
+            "orionml-foot__text\">Go to <a class=\"orionml-wikilink\" data-orionml-doc=\"index\" href=\"./\""
         ),
-        "首页 footer 链接不对：{home}"
+        "home page footer link is wrong: {home}"
     );
-    let nested = std::fs::read_to_string(root.join("build/指南/安装/index.html")).expect("读得动");
+    let nested =
+        std::fs::read_to_string(root.join("build/guide/install/index.html")).expect("can read");
     assert!(
-        nested.contains("orionml-foot__text\">去 <a class=\"orionml-wikilink\" data-orionml-doc=\"index\" href=\"../../\""),
-        "嵌套页 footer 链接不对：{nested}"
+        nested.contains("orionml-foot__text\">Go to <a class=\"orionml-wikilink\" data-orionml-doc=\"index\" href=\"../../\""),
+        "nested page footer link is wrong: {nested}"
     );
     assert!(!home.contains("orionml-wikilink--missing"), "{home}");
 }
@@ -1328,17 +1432,17 @@ fn footer_internal_links_use_the_page_resolver() {
 fn a_missing_footer_link_is_reported() {
     let dir = empty_dir();
     let root = init(dir.path());
-    set_footer(&root, "去 [[不存在的页面]]");
+    set_footer(&root, "Go to [[missing-page]]");
 
     let out = orionml(&root, &["build"]);
     assert!(
         out.status.success(),
-        "普通 build 不该因红链失败：{}",
+        "normal build should not fail because of red links: {}",
         stderr_of(&out)
     );
     let message = stderr_of(&out);
-    assert!(message.contains("红链 1 条"), "{message}");
-    assert!(message.contains("footer → [[不存在的页面]]"), "{message}");
+    assert!(message.contains("1 broken links"), "{message}");
+    assert!(message.contains("footer → [[missing-page]]"), "{message}");
 }
 
 /// Footer resolution must include project templates: inline templates may also come from templates/
@@ -1348,17 +1452,17 @@ fn footer_can_use_a_project_template() {
     let root = init(dir.path());
     std::fs::write(
         root.join("templates/mark.orionml"),
-        "::element tag=span class=orionml-foot-mark inline=on:\n  来自模板\n",
+        "::element tag=span class=orionml-foot-mark inline=on:\n  From template\n",
     )
-    .expect("写模板");
+    .expect("can write template");
     set_footer(&root, "::mark:");
 
     let out = orionml(&root, &["build"]);
-    assert!(out.status.success(), "build 失败：{}", stderr_of(&out));
-    let home = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
+    assert!(out.status.success(), "build failed: {}", stderr_of(&out));
+    let home = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
     assert!(home.contains("orionml-foot-mark"), "{home}");
-    assert!(home.contains("来自模板"), "{home}");
-    let footer = home.split_once("orionml-foot__text").expect("有 footer").1;
+    assert!(home.contains("From template"), "{home}");
+    let footer = home.split_once("orionml-foot__text").expect("has footer").1;
     assert!(!footer.contains("template--unknown"), "{footer}");
 }
 
@@ -1376,26 +1480,28 @@ fn a_site_can_replace_its_shell_and_frontend_assets() {
 <body data-site-template="custom">{{bar}}{{toc}}{{foot}}{{body}}</body>
 </html>"#,
     )
-    .expect("写得下 template");
-    std::fs::write(root.join("assets/orionml.css"), "/* custom-site-css */\n").expect("写得下 css");
-    std::fs::write(root.join("assets/site.css"), "/* custom-shell-css */\n").expect("写得下 css");
-    std::fs::write(root.join("assets/orionml.js"), "/* custom-site-js */\n").expect("写得下 js");
+    .expect("can write template");
+    std::fs::write(root.join("assets/orionml.css"), "/* custom-site-css */\n")
+        .expect("can write css");
+    std::fs::write(root.join("assets/site.css"), "/* custom-shell-css */\n")
+        .expect("can write css");
+    std::fs::write(root.join("assets/orionml.js"), "/* custom-site-js */\n").expect("can write js");
 
     let out = orionml(&root, &["build"]);
-    assert!(out.status.success(), "build 失败：{}", stderr_of(&out));
+    assert!(out.status.success(), "build failed: {}", stderr_of(&out));
 
-    let html = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
+    let html = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
     assert!(html.contains(r#"data-site-template="custom""#), "{html}");
-    let css = std::fs::read_to_string(root.join("build/assets/orionml.css")).expect("读得动");
+    let css = std::fs::read_to_string(root.join("build/assets/orionml.css")).expect("can read");
     assert!(css.contains("custom-site-css"), "{css}");
     assert!(
         std::fs::read_to_string(root.join("build/assets/site.css"))
-            .expect("读得动")
+            .expect("can read")
             .contains("custom-shell-css")
     );
     assert!(
         std::fs::read_to_string(root.join("build/assets/orionml.js"))
-            .expect("读得动")
+            .expect("can read")
             .contains("custom-site-js")
     );
 
@@ -1403,14 +1509,17 @@ fn a_site_can_replace_its_shell_and_frontend_assets() {
     let out = orionml(&root, &["build", "--builtin"]);
     assert!(
         out.status.success(),
-        "build --builtin 失败：{}",
+        "build --builtin failed: {}",
         stderr_of(&out)
     );
-    let html = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
+    let html = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
     assert!(!html.contains("data-site-template"), "{html}");
-    let css = std::fs::read_to_string(root.join("build/assets/orionml.css")).expect("读得动");
+    let css = std::fs::read_to_string(root.join("build/assets/orionml.css")).expect("can read");
     assert!(!css.contains("custom-site-css"), "{css}");
-    assert!(css.contains("--orionml-bg"), "内建模式该用内建样式：{css}");
+    assert!(
+        css.contains("--orionml-bg"),
+        "built-in mode should use built-in styles: {css}"
+    );
 }
 
 /// A custom template missing `{{body}}` only warns and doesn't block the build: the author may have omitted it intentionally.
@@ -1424,17 +1533,17 @@ fn a_template_missing_placeholders_warns_but_builds() {
 <html><head><title>{{title}}</title>{{styles}}{{scripts}}</head>
 <body>{{bar}}</body></html>"#,
     )
-    .expect("写得下 template");
+    .expect("can write template");
 
     let out = orionml(&root, &["build"]);
-    assert!(out.status.success(), "build 失败：{}", stderr_of(&out));
+    assert!(out.status.success(), "build failed: {}", stderr_of(&out));
     let stderr = stderr_of(&out);
-    assert!(stderr.contains("缺少占位符"), "{stderr}");
+    assert!(stderr.contains("missing placeholders"), "{stderr}");
     assert!(stderr.contains("body"), "{stderr}");
-    let html = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
+    let html = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
     assert!(
         !html.contains("Welcome to OrionML"),
-        "缺少 {{body}} 占位符时正文不应出现：{html}"
+        "when the {{body}} placeholder is missing, the body should not appear: {html}"
     );
 }
 
@@ -1444,36 +1553,36 @@ fn repair_restores_defaults_and_keeps_backups() {
     let dir = empty_dir();
     let root = init(dir.path());
 
-    std::fs::write(root.join("template.html"), "BROKEN TEMPLATE").expect("写得下");
-    std::fs::write(root.join("assets/orionml.css"), "BROKEN CSS").expect("写得下");
+    std::fs::write(root.join("template.html"), "BROKEN TEMPLATE").expect("can write");
+    std::fs::write(root.join("assets/orionml.css"), "BROKEN CSS").expect("can write");
 
     let out = orionml(&root, &["repair"]);
-    assert!(out.status.success(), "repair 失败：{}", stderr_of(&out));
+    assert!(out.status.success(), "repair failed: {}", stderr_of(&out));
 
-    let template = std::fs::read_to_string(root.join("template.html")).expect("读得动");
+    let template = std::fs::read_to_string(root.join("template.html")).expect("can read");
     assert!(
         template.to_ascii_lowercase().contains("<!doctype html>"),
         "{template}"
     );
-    let css = std::fs::read_to_string(root.join("assets/orionml.css")).expect("读得动");
+    let css = std::fs::read_to_string(root.join("assets/orionml.css")).expect("can read");
     assert!(css.contains("--orionml-bg"), "{css}");
 
     assert_eq!(
-        std::fs::read_to_string(root.join("template.html.bak")).expect("读得动"),
+        std::fs::read_to_string(root.join("template.html.bak")).expect("can read"),
         "BROKEN TEMPLATE"
     );
     assert_eq!(
-        std::fs::read_to_string(root.join("assets/orionml.css.bak")).expect("读得动"),
+        std::fs::read_to_string(root.join("assets/orionml.css.bak")).expect("can read"),
         "BROKEN CSS"
     );
 
     // Second repair: the previous .bak must not be lost; use .bak.1 instead
     let out = orionml(&root, &["repair"]);
-    assert!(out.status.success(), "repair 失败：{}", stderr_of(&out));
+    assert!(out.status.success(), "repair failed: {}", stderr_of(&out));
     assert!(root.join("template.html.bak.1").is_file());
     assert!(root.join("assets/orionml.css.bak.1").is_file());
     assert_eq!(
-        std::fs::read_to_string(root.join("template.html.bak")).expect("读得动"),
+        std::fs::read_to_string(root.join("template.html.bak")).expect("can read"),
         "BROKEN TEMPLATE"
     );
 }
@@ -1489,16 +1598,16 @@ fn a_project_without_custom_shell_files_still_builds() {
         "assets/site.css",
         "assets/orionml.js",
     ] {
-        std::fs::remove_file(root.join(path)).expect("删得掉");
+        std::fs::remove_file(root.join(path)).expect("can delete");
     }
 
     let out = orionml(&root, &["build"]);
-    assert!(out.status.success(), "build 失败：{}", stderr_of(&out));
-    let html = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
+    assert!(out.status.success(), "build failed: {}", stderr_of(&out));
+    let html = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
     assert!(html.contains("orionml-main"), "{html}");
     assert!(
         std::fs::read_to_string(root.join("build/assets/orionml.css"))
-            .expect("读得动")
+            .expect("can read")
             .contains("--orionml-bg")
     );
 }
@@ -1508,13 +1617,13 @@ fn a_project_without_custom_shell_files_still_builds() {
 fn builtin_mode_ignores_extra_and_override_content() {
     let dir = empty_dir();
     let root = init(dir.path());
-    std::fs::write(root.join("extra.css"), ".extra-marker { color: red; }\n").expect("写得下");
-    std::fs::write(root.join("extra.js"), "/* extra-js-marker */\n").expect("写得下");
-    std::fs::create_dir(root.join("override")).expect("建得出");
-    std::fs::write(root.join("override/override-marker.txt"), "override").expect("写得下");
+    std::fs::write(root.join("extra.css"), ".extra-marker { color: red; }\n").expect("can write");
+    std::fs::write(root.join("extra.js"), "/* extra-js-marker */\n").expect("can write");
+    std::fs::create_dir(root.join("override")).expect("can create");
+    std::fs::write(root.join("override/override-marker.txt"), "override").expect("can write");
 
     let config = root.join("oriondocs.toml");
-    let text = std::fs::read_to_string(&config).expect("读得动");
+    let text = std::fs::read_to_string(&config).expect("can read");
     let text = text
         .replace(
             "# extra_css = []",
@@ -1524,11 +1633,11 @@ fn builtin_mode_ignores_extra_and_override_content() {
             "# override_dir = \"override\"",
             "override_dir = \"override\"",
         );
-    std::fs::write(&config, text).expect("改得下");
+    std::fs::write(&config, text).expect("can modify");
 
     let out = orionml(&root, &["build"]);
-    assert!(out.status.success(), "build 失败：{}", stderr_of(&out));
-    let html = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
+    assert!(out.status.success(), "build failed: {}", stderr_of(&out));
+    let html = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
     assert!(html.contains("extra-marker"), "{html}");
     assert!(html.contains("extra-js-marker"), "{html}");
     assert!(root.join("build/override-marker.txt").is_file());
@@ -1536,10 +1645,10 @@ fn builtin_mode_ignores_extra_and_override_content() {
     let out = orionml(&root, &["build", "--builtin"]);
     assert!(
         out.status.success(),
-        "build --builtin 失败：{}",
+        "build --builtin failed: {}",
         stderr_of(&out)
     );
-    let html = std::fs::read_to_string(root.join("build/index.html")).expect("读得动");
+    let html = std::fs::read_to_string(root.join("build/index.html")).expect("can read");
     assert!(!html.contains("extra-marker"), "{html}");
     assert!(!html.contains("extra-js-marker"), "{html}");
     assert!(!root.join("build/override-marker.txt").exists());

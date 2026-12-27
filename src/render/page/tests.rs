@@ -2,7 +2,7 @@ use super::*;
 
 fn page<'a>(body: &'a str, assets: Assets) -> Page<'a> {
     Page {
-        title: "某篇笔记",
+        title: "A note",
         lang: Some("zh-Hans"),
         theme: None,
         chrome: Chrome::default(),
@@ -23,8 +23,8 @@ fn page<'a>(body: &'a str, assets: Assets) -> Page<'a> {
 fn site_page<'a>(body: &'a str) -> Page<'a> {
     Page {
         chrome: Chrome {
-            name: "某站点".to_string(),
-            description: "一句话说明".to_string(),
+            name: "Example Site".to_string(),
+            description: "A short description".to_string(),
             ..Chrome::default()
         },
         ..page(body, Assets::Linked(ASSET_DIR.to_string()))
@@ -35,16 +35,25 @@ fn site_page<'a>(body: &'a str) -> Page<'a> {
 /// if any of these is missing the page still renders, but it is bare, unclickable, or empty
 #[test]
 fn a_full_document_carries_the_stylesheet_the_script_and_the_body() {
-    let html = document(&page("<p>正文</p>", Assets::Inline));
+    let html = document(&page("<p>Body text</p>", Assets::Inline));
     assert!(html.starts_with("<!DOCTYPE html>"), "{html}");
-    assert!(html.contains(".orionml-content"), "样式没进页面");
+    assert!(
+        html.contains(".orionml-content"),
+        "styles did not make it into the page"
+    );
     assert!(
         html.contains("box-sizing: border-box"),
-        "浏览器 reset 没进页面"
+        "browser reset did not make it into the page"
     );
-    assert!(html.contains("max-width: 1080px"), "1080px 限宽没进页面");
-    assert!(html.contains("tabs__tab--on"), "脚本没进页面");
-    assert!(html.contains("<p>正文</p>"), "{html}");
+    assert!(
+        html.contains("max-width: 1080px"),
+        "1080px width limit did not make it into the page"
+    );
+    assert!(
+        html.contains("tabs__tab--on"),
+        "script did not make it into the page"
+    );
+    assert!(html.contains("<p>Body text</p>"), "{html}");
 }
 
 /// "Readable" and "usable" are two different things — without the script, tabs cannot be clicked, yet the page still "looks right".
@@ -78,7 +87,7 @@ fn the_script_persists_the_theme_choice() {
         "applyStoredTheme",
         "bindThemeToggles",
     ] {
-        assert!(js.contains(needle), "脚本里少了 {needle}");
+        assert!(js.contains(needle), "script is missing {needle}");
     }
 }
 
@@ -97,7 +106,7 @@ fn the_script_exposes_the_variant_runtime() {
         "data-orionml-asset",
         "data-orionml-once",
     ] {
-        assert!(js.contains(needle), "脚本里少了 {needle}");
+        assert!(js.contains(needle), "script is missing {needle}");
     }
 }
 
@@ -109,7 +118,7 @@ fn the_navbox_state_is_swapped_by_the_script() {
     let init = js
         .split("function initNavbox")
         .nth(1)
-        .expect("脚本里该有 initNavbox");
+        .expect("script should contain initNavbox");
     assert!(init.contains("orionmlState"), "{init}");
     assert!(init.contains("collapsed"), "{init}");
 }
@@ -119,7 +128,7 @@ fn the_navbox_state_is_swapped_by_the_script() {
 fn html_tag(html: &str) -> &str {
     html.lines()
         .find(|line| line.starts_with("<html"))
-        .expect("<html> 这一行")
+        .expect("the <html> line")
 }
 
 /// The theme must land on `<html>` — the two color sections select via `:root[data-orionml-theme]`,
@@ -199,7 +208,7 @@ fn system_theme_leaves_the_html_element_without_an_attribute() {
     assert_eq!(
         html_tag(&pinned),
         r#"<html lang="zh-Hans" data-orionml-theme="light">"#,
-        "钉死的那个该照旧"
+        "the pinned one should stay as before"
     );
 }
 
@@ -232,7 +241,7 @@ fn only_the_system_theme_gets_a_toggle() {
         });
         assert!(
             !html.contains("data-orionml-theme-toggle"),
-            "只有 system 该有开关：{theme:?}"
+            "only system should have a toggle: {theme:?}"
         );
     }
 
@@ -243,7 +252,7 @@ fn only_the_system_theme_gets_a_toggle() {
     });
     assert!(
         !inline.contains("<button class=\"orionml-theme-toggle\""),
-        "单文件页面没有站点外壳，不该生成开关"
+        "single-file page has no site shell, so it should not generate a toggle"
     );
 }
 
@@ -279,25 +288,25 @@ fn linked_assets_point_at_the_copied_files() {
 /// The assets really are copied out, while the template **does not** go along — it is a template, not an asset
 #[test]
 fn the_assets_are_copied_out_but_the_template_stays() {
-    let dir = tempfile::tempdir().expect("造得出临时目录");
-    let copied = copy_assets(dir.path()).expect("拷得动");
+    let dir = tempfile::tempdir().expect("should be able to create a temp directory");
+    let copied = copy_assets(dir.path()).expect("should be able to copy");
 
     // Body stylesheet, site shell, script — just these three
-    assert_eq!(copied, 3, "一份正文 css、一份站点 css、一个 js");
+    assert_eq!(copied, 3, "one body css, one site css, one js");
     assert!(dir.path().join("assets/orionml.css").is_file());
     assert!(dir.path().join("assets/site.css").is_file());
     assert!(dir.path().join("assets/orionml.js").is_file());
     assert!(
         !dir.path().join("assets/page.css").exists(),
-        "page.css 只给 --full 内联，不该拷进站点"
+        "page.css is only inlined for --full and should not be copied to the site"
     );
     assert!(
         !dir.path().join("assets/template.html").exists(),
-        "模板不该进产物"
+        "template should not be in the output"
     );
     // The copied bytes are the same as the embedded ones
     assert_eq!(
-        std::fs::read_to_string(dir.path().join("assets/orionml.js")).expect("读得动"),
+        std::fs::read_to_string(dir.path().join("assets/orionml.js")).expect("should be readable"),
         default_js()
     );
 }
@@ -310,7 +319,7 @@ fn the_site_shell_only_shows_up_in_a_built_site() {
     assert!(built.contains(r#"href="assets/site.css""#), "{built}");
     let css = asset(SITE_CSS);
     for needle in ["1080px", ".orionml-bar", ".orionml-foot", ".orionml-main"] {
-        assert!(css.contains(needle), "site.css 里少了 {needle}");
+        assert!(css.contains(needle), "site.css is missing {needle}");
     }
 
     let standalone = document(&page("x", Assets::Inline));
@@ -321,27 +330,35 @@ fn the_site_shell_only_shows_up_in_a_built_site() {
     );
     assert!(
         standalone.contains("max-width: 1080px"),
-        "单文件页面该由 page.css 限宽"
+        "single-file page should have its width limited by page.css"
     );
     // The criterion is a **class selector** (include the dot): the palette contains two `--orionml-bar-*` variables
     // that ship with `orionml.css` on every page, but a single-file page has no top bar at all
-    assert!(!standalone.contains(".orionml-bar"), "单文件页面不该带顶栏");
+    assert!(
+        !standalone.contains(".orionml-bar"),
+        "single-file page should not have a top bar"
+    );
 }
 
 /// A site page places the sidebar table of contents before the article; a single-file page must not show it even if the caller passes a TOC —
 /// "whether there is a site" is determined by how assets enter the page, not by the caller remembering to pass an empty string
 #[test]
 fn a_site_page_puts_the_sidebar_before_the_article_and_full_ignores_it() {
-    let toc = r#"<aside class="orionml-toc orionml-toc--wide">目录</aside>"#;
+    let toc = r#"<aside class="orionml-toc orionml-toc--wide">Contents</aside>"#;
     let html = document(&Page {
         toc,
         ..site_page("x")
     });
-    let toc_at = html.find("orionml-toc").expect("站点页面该有目录");
+    let toc_at = html
+        .find("orionml-toc")
+        .expect("site page should have a TOC");
     let article_at = html
         .find(r#"<article class="orionml-content">"#)
-        .expect("有正文");
-    assert!(toc_at < article_at, "目录该在正文之前：{html}");
+        .expect("has body");
+    assert!(
+        toc_at < article_at,
+        "TOC should come before the body: {html}"
+    );
     assert!(html.contains(toc), "{html}");
 
     let standalone = document(&Page {
@@ -350,7 +367,7 @@ fn a_site_page_puts_the_sidebar_before_the_article_and_full_ignores_it() {
     });
     assert!(
         !standalone.contains(r#"class="orionml-toc"#),
-        "单文件页面不该带目录标记：{standalone}"
+        "single-file page should not have TOC markup: {standalone}"
     );
 }
 
@@ -369,12 +386,15 @@ fn the_content_card_counts_its_own_padding() {
     let css = asset(SITE_CSS);
     let start = css
         .find(".orionml-main > .orionml-content {")
-        .expect("正文卡片的规则还在");
-    let end = start + css[start..].find('}').expect("正文卡片的规则没有结束");
+        .expect("body card rule should still exist");
+    let end = start
+        + css[start..]
+            .find('}')
+            .expect("body card rule should be closed");
     let block = &css[start..end];
     assert!(
         block.contains("box-sizing: border-box"),
-        "正文卡片没有把 padding 算进 100% 宽度，窄屏会横向溢出：\n{block}"
+        "body card does not include padding in its 100% width, narrow screens will overflow horizontally:\n{block}"
     );
 }
 
@@ -396,28 +416,28 @@ fn the_site_shell_lays_the_sidebar_beside_the_article() {
 fn the_top_bar_carries_the_configured_phrases() {
     let html = document(&site_page("x"));
     assert!(
-        html.contains("<span class=\"orionml-bar__title\">某站点</span>"),
+        html.contains("<span class=\"orionml-bar__title\">Example Site</span>"),
         "{html}"
     );
     assert!(
-        html.contains("<span class=\"orionml-bar__desc\">一句话说明</span>"),
+        html.contains("<span class=\"orionml-bar__desc\">A short description</span>"),
         "{html}"
     );
     // The top bar is above the article
     assert!(
-        html.find("orionml-bar").expect("有顶栏")
+        html.find("orionml-bar").expect("has top bar")
             < html
                 .find(r#"<article class="orionml-content">"#)
-                .expect("有正文")
+                .expect("has body")
     );
 
     // Without a site name there is no top bar — the tagline and repository link disappear with it
     let nameless = document(&Page {
         chrome: Chrome {
             name: "   ".to_string(),
-            description: "有说明也没用".to_string(),
+            description: "description has no effect".to_string(),
             repo_url: "https://example.com".to_string(),
-            copyright: "有版权也没用".to_string(),
+            copyright: "copyright has no effect".to_string(),
             ..Chrome::default()
         },
         ..site_page("x")
@@ -441,7 +461,7 @@ fn a_logo_sits_next_to_the_site_name() {
         with_logo.contains(concat!(
             r#"<span class="orionml-bar__brand">"#,
             r#"<img class="orionml-bar__logo" src="assets/logo.svg" alt="">"#,
-            r#"<span class="orionml-bar__title">某站点</span></span>"#,
+            r#"<span class="orionml-bar__title">Example Site</span></span>"#,
         )),
         "{with_logo}"
     );
@@ -450,8 +470,8 @@ fn a_logo_sits_next_to_the_site_name() {
     let without = document(&site_page("x"));
     assert!(!without.contains("orionml-bar__logo"), "{without}");
     assert!(
-        without.contains("<span class=\"orionml-bar__title\">某站点</span>"),
-        "不配 logo 不该动站点名：{without}"
+        without.contains("<span class=\"orionml-bar__title\">Example Site</span>"),
+        "not configuring a logo should not change the site name: {without}"
     );
 }
 
@@ -476,17 +496,17 @@ fn the_logo_href_is_escaped() {
 fn the_nav_bar_gives_every_item_the_same_class_and_only_marks_the_current_one() {
     let html = document(&Page {
         chrome: Chrome {
-            name: "某站点".to_string(),
+            name: "Example Site".to_string(),
             nav: vec![
                 NavLink {
-                    label: "首页".to_string(),
+                    label: "Home".to_string(),
                     href: "./".to_string(),
                     active: true,
                     children: Vec::new(),
                 },
                 NavLink {
-                    label: "指南".to_string(),
-                    href: "指南/".to_string(),
+                    label: "Guide".to_string(),
+                    href: "guide/".to_string(),
                     active: false,
                     children: Vec::new(),
                 },
@@ -496,11 +516,11 @@ fn the_nav_bar_gives_every_item_the_same_class_and_only_marks_the_current_one() 
         ..site_page("x")
     });
     assert!(
-        html.contains("<a class=\"orionml-nav__link\" href=\"./\" aria-current=\"page\">首页</a>"),
+        html.contains("<a class=\"orionml-nav__link\" href=\"./\" aria-current=\"page\">Home</a>"),
         "{html}"
     );
     assert!(
-        html.contains("<a class=\"orionml-nav__link\" href=\"指南/\">指南</a>"),
+        html.contains("<a class=\"orionml-nav__link\" href=\"guide/\">Guide</a>"),
         "{html}"
     );
     // The current page **must not** get an extra class over the others — "giving it separate styling" is exactly what this pins down
@@ -508,14 +528,14 @@ fn the_nav_bar_gives_every_item_the_same_class_and_only_marks_the_current_one() 
     // Same on the style side: if HTML has no such class, keeping it in CSS is a dead rule
     assert!(
         !asset(SITE_CSS).contains("orionml-nav__link--active"),
-        "site.css 里还留着 --active 那条选择器"
+        "site.css still has the --active selector"
     );
     // Navigation is in the top bar, above the article
     assert!(
-        html.find("orionml-nav").expect("有导航")
+        html.find("orionml-nav").expect("has nav")
             < html
                 .find(r#"<article class="orionml-content">"#)
-                .expect("有正文"),
+                .expect("has body"),
         "{html}"
     );
     // With no navigation, that row is not rendered
@@ -528,25 +548,25 @@ fn the_nav_bar_gives_every_item_the_same_class_and_only_marks_the_current_one() 
 fn the_nav_bar_renders_dropdowns_and_nested_menus() {
     let html = document(&Page {
         chrome: Chrome {
-            name: "某站点".to_string(),
+            name: "Example Site".to_string(),
             nav: vec![NavLink {
-                label: "指南".to_string(),
+                label: "Guide".to_string(),
                 href: String::new(),
                 active: false,
                 children: vec![
                     NavLink {
-                        label: "总览".to_string(),
+                        label: "Overview".to_string(),
                         href: "./".to_string(),
                         active: true,
                         children: Vec::new(),
                     },
                     NavLink {
-                        label: "进阶".to_string(),
+                        label: "Advanced".to_string(),
                         href: String::new(),
                         active: false,
                         children: vec![NavLink {
-                            label: "插件".to_string(),
-                            href: "进阶/插件/".to_string(),
+                            label: "Plugins".to_string(),
+                            href: "advanced/plugins/".to_string(),
                             active: false,
                             children: Vec::new(),
                         }],
@@ -571,13 +591,13 @@ fn the_nav_bar_renders_dropdowns_and_nested_menus() {
     );
     assert!(
         html.contains(
-            "orionml-nav__link orionml-nav__summary\">指南<span class=\"orionml-nav__chevron\""
+            "orionml-nav__link orionml-nav__summary\">Guide<span class=\"orionml-nav__chevron\""
         ),
         "{html}"
     );
     // The parent item has no link of its own; the current page is the child "Overview"
-    assert!(!html.contains("href=\"\">指南"), "{html}");
-    assert!(html.contains("aria-current=\"page\">总览"), "{html}");
+    assert!(!html.contains("href=\"\">Guide"), "{html}");
+    assert!(html.contains("aria-current=\"page\">Overview"), "{html}");
     assert!(html.contains("<ul class=\"orionml-nav__menu\">"), "{html}");
     // Two menu levels: two details elements, the second inside the first one's menu
     assert_eq!(
@@ -587,10 +607,10 @@ fn the_nav_bar_renders_dropdowns_and_nested_menus() {
         "{html}"
     );
     assert!(
-        html.contains("进阶<span class=\"orionml-nav__chevron\""),
+        html.contains("Advanced<span class=\"orionml-nav__chevron\""),
         "{html}"
     );
-    assert!(html.contains("href=\"进阶/插件/\""), "{html}");
+    assert!(html.contains("href=\"advanced/plugins/\""), "{html}");
 }
 
 /// Text and URLs in nav links must be escaped — config is human-written, and quotes/angle brackets should not leak out
@@ -598,7 +618,7 @@ fn the_nav_bar_renders_dropdowns_and_nested_menus() {
 fn the_nav_bar_escapes_labels_and_hrefs() {
     let html = document(&Page {
         chrome: Chrome {
-            name: "某站点".to_string(),
+            name: "Example Site".to_string(),
             nav: vec![NavLink {
                 label: "a\"b<c".to_string(),
                 href: "x\"y>z/".to_string(),
@@ -621,18 +641,18 @@ fn the_bottom_bar_carries_the_copyright() {
     let html = document(&site_page("x"));
     assert!(
         !html.contains("orionml-foot"),
-        "没写 copyright 就不该有底栏：{html}"
+        "without copyright there should be no bottom bar: {html}"
     );
 
     let with = document(&Page {
         chrome: Chrome {
-            copyright: "© 某人".to_string(),
+            copyright: "© Someone".to_string(),
             ..site_page("x").chrome
         },
         ..site_page("x")
     });
     assert!(
-        with.contains("<span class=\"orionml-foot__text\">© 某人</span>"),
+        with.contains("<span class=\"orionml-foot__text\">© Someone</span>"),
         "{with}"
     );
     assert!(
@@ -643,7 +663,8 @@ fn the_bottom_bar_carries_the_copyright() {
     );
     // The bottom bar is below the article
     assert!(
-        with.find("orionml-content").expect("有正文") < with.find("orionml-foot").expect("有底栏"),
+        with.find("orionml-content").expect("has body")
+            < with.find("orionml-foot").expect("has bottom bar"),
         "{with}"
     );
 }
@@ -668,7 +689,7 @@ fn the_repo_link_takes_only_web_urls() {
         assert_eq!(
             html.contains("orionml-bar__repo"),
             wanted,
-            "{url:?} 认错了：{html}"
+            "{url:?} was misclassified: {html}"
         );
     }
 }
@@ -678,15 +699,15 @@ fn the_repo_link_takes_only_web_urls() {
 fn the_favicon_tag_appears_only_when_there_is_one() {
     assert!(
         !document(&site_page("x")).contains("rel=\"icon\""),
-        "不该有那个 link"
+        "that link should not be there"
     );
 
     let html = document(&Page {
-        favicon: Some("assets/图标.svg"),
+        favicon: Some("assets/icon.svg"),
         ..site_page("x")
     });
     assert!(
-        html.contains(r#"<link rel="icon" href="assets/图标.svg">"#),
+        html.contains(r#"<link rel="icon" href="assets/icon.svg">"#),
         "{html}"
     );
     // Quotes inside must not break out
@@ -703,16 +724,18 @@ fn the_description_and_the_canonical_are_written_out() {
     let html = document(&Page {
         canonical: Canonical {
             root: Some("https://x.github.io/repo/".into()),
-            path: "指南/安装/".into(),
+            path: "guide/installation/".into(),
         },
         ..site_page("x")
     });
     assert!(
-        html.contains(r#"<meta name="description" content="一句话说明">"#),
+        html.contains(r#"<meta name="description" content="A short description">"#),
         "{html}"
     );
     assert!(
-        html.contains(r#"<link rel="canonical" href="https://x.github.io/repo/指南/安装/">"#),
+        html.contains(
+            r#"<link rel="canonical" href="https://x.github.io/repo/guide/installation/">"#
+        ),
         "{html}"
     );
 }
@@ -723,18 +746,24 @@ fn the_description_and_the_canonical_are_written_out() {
 fn neither_tag_appears_without_the_thing_it_describes() {
     // Neither is configured
     let html = document(&page("x", Assets::Inline));
-    assert!(!html.contains("name=\"description"), "没配就不该有：{html}");
-    assert!(!html.contains("rel=\"canonical"), "没配就不该有：{html}");
+    assert!(
+        !html.contains("name=\"description"),
+        "should not be present when unconfigured: {html}"
+    );
+    assert!(
+        !html.contains("rel=\"canonical"),
+        "should not be present when unconfigured: {html}"
+    );
 
     // Site name configured but no description — the top bar is there, the `<meta>` should not be
     let html = document(&Page {
         chrome: Chrome {
-            name: "某站点".into(),
+            name: "Example Site".into(),
             ..Chrome::default()
         },
         ..site_page("x")
     });
-    assert!(html.contains("某站点"), "{html}");
+    assert!(html.contains("Example Site"), "{html}");
     assert!(!html.contains("name=\"description"), "{html}");
 
     // Empty strings are treated as not configured too — same rule as the top bar fields
@@ -760,10 +789,10 @@ fn a_canonical_is_the_site_root_plus_the_page() {
         // A missing trailing `/` is accepted too — and concatenation neither drops nor duplicates it
         (
             Some("https://x.github.io/repo"),
-            "指南/",
-            "https://x.github.io/repo/指南/",
+            "guide/",
+            "https://x.github.io/repo/guide/",
         ),
-        (None, "指南/", ""),
+        (None, "guide/", ""),
     ];
     for (root, path, expected) in cases {
         let url = Canonical {
@@ -772,7 +801,7 @@ fn a_canonical_is_the_site_root_plus_the_page() {
         }
         .url();
         if expected.is_empty() {
-            assert_eq!(url, None, "没配 site_url 就没有 canonical");
+            assert_eq!(url, None, "without site_url there is no canonical");
         } else {
             assert_eq!(
                 url.as_deref(),
@@ -803,7 +832,10 @@ fn the_bar_phrases_are_escaped_not_rendered() {
 fn the_stylesheet_is_embedded_and_not_empty() {
     let css = default_css();
     assert!(css.len() > 500, "{}", css.len());
-    assert!(css.contains("body {"), "基础正文排版得有样式");
+    assert!(
+        css.contains("body {"),
+        "basic body typography must have styles"
+    );
 }
 
 /// If the order inside a stylesheet is wrong, it quietly looks fine:
@@ -811,13 +843,19 @@ fn the_stylesheet_is_embedded_and_not_empty() {
 #[test]
 fn the_stylesheet_keeps_a_meaningful_internal_order() {
     let css = default_css();
-    let base = css.find(":root").expect("变量那层");
-    let body = css.find("body {").expect("正文");
-    let math = css.find(".orionml-math").expect("公式");
-    let print = css.find("@media print").expect("打印");
-    assert!(base < body, "变量要在用它的那些之前");
-    assert!(body < math, "按拼进来的次序");
-    assert!(math < print, "打印规则是覆盖，要压过前面的");
+    let base = css.find(":root").expect("variables layer");
+    let body = css.find("body {").expect("body");
+    let math = css.find(".orionml-math").expect("math");
+    let print = css.find("@media print").expect("print");
+    assert!(
+        base < body,
+        "variables must come before those that use them"
+    );
+    assert!(body < math, "in the order they were concatenated");
+    assert!(
+        math < print,
+        "print rules are overrides and must beat earlier ones"
+    );
 }
 
 /// The base stylesheet must cover blocks that do not come from the template — missing a section is silent:
@@ -826,13 +864,16 @@ fn the_stylesheet_keeps_a_meaningful_internal_order() {
 fn the_base_stylesheet_covers_non_template_blocks() {
     let css = default_css();
     for (thing, needle) in [
-        ("配色变量", "--orionml-link"),
-        ("基础盒子", "code {"),
-        ("媒体", "figcaption"),
-        ("图与公式", "math--display"),
-        ("打印", "@media print"),
+        ("color variables", "--orionml-link"),
+        ("base boxes", "code {"),
+        ("media", "figcaption"),
+        ("figures and math", "math--display"),
+        ("print", "@media print"),
     ] {
-        assert!(css.contains(needle), "{thing} 没进样式表（少 {needle}）");
+        assert!(
+            css.contains(needle),
+            "{thing} did not make it into the stylesheet (missing {needle})"
+        );
     }
 }
 
@@ -841,13 +882,16 @@ fn the_base_stylesheet_covers_non_template_blocks() {
 #[test]
 fn a_plain_markdown_table_gets_real_borders_from_the_stylesheet() {
     let css = default_css();
-    let at = css.find("th,\ntd {").expect("格子那一条");
+    let at = css.find("th,\ntd {").expect("table cell rule");
     let around: String = css[at..].chars().take(160).collect();
     assert!(
         around.contains("border: 1px solid var(--orionml-border);"),
-        "格子得有边框线：\n{around}"
+        "table cells must have border lines:\n{around}"
     );
-    assert!(css.contains("overflow-x: auto;"), "宽内容得有横向滚动的路");
+    assert!(
+        css.contains("overflow-x: auto;"),
+        "wide content must have a way to scroll horizontally"
+    );
 }
 
 /// `body`'s default 8px margin must be removed: in a site the top bar should **hug the window edge**,
@@ -855,25 +899,27 @@ fn a_plain_markdown_table_gets_real_borders_from_the_stylesheet() {
 #[test]
 fn the_page_has_no_body_margin_in_a_built_site() {
     let css = asset(SITE_CSS);
-    let at = css.find("body {").expect("站点 reset");
+    let at = css.find("body {").expect("site reset");
     let block: String = css[at..].chars().take(120).collect();
     assert!(block.contains("margin: 0;"), "{block}");
     let page_css = default_page_css();
     assert!(page_css.contains("body {\n  margin: 0;"), "{page_css}");
     assert!(
         page_css.contains("width: 100%") && page_css.contains("max-width: 1080px"),
-        "整页正文列应当随窗口收缩，而不是写死宽度：{page_css}"
+        "the whole-page body column should shrink with the window, not have a hardcoded width: {page_css}"
     );
     // Do not cut another line in the same background: there is no border between the site-name row and the navigation.
     // Navigation is now its own block to create a stacking context for dropdown menus, but that block may only have positioning, not colors/borders.
-    let nav_at = css.find(".orionml-nav {").expect("导航那块还在");
+    let nav_at = css
+        .find(".orionml-nav {")
+        .expect("nav block should still exist");
     let nav_block: String = css[nav_at..].chars().take(100).collect();
     assert!(
         !nav_block.contains("background") && !nav_block.contains("border"),
-        "导航那条不该再单独上色或画线：\n{nav_block}"
+        "the nav row should no longer be colored or bordered on its own:\n{nav_block}"
     );
     // The page needs margins when printed: the body must not run to the paper edge
-    let print_at = css.find("@media print").expect("打印那一段");
+    let print_at = css.find("@media print").expect("print section");
     let print_css = &css[print_at..];
     assert!(print_css.contains("padding: 1.5rem;"), "{print_css}");
 }
@@ -896,8 +942,8 @@ fn the_top_bar_is_one_colored_strip_read_off_css_variables() {
 /// would pick the default back up
 #[test]
 fn a_configured_theme_color_lands_in_all_four_palette_layers() {
-    let color = Color::parse("#123456").expect("合法的十六进制");
-    let mut page = site_page("正文");
+    let color = Color::parse("#123456").expect("valid hex");
+    let mut page = site_page("Body text");
     page.chrome.theme_color = Some(color);
     let html = document(&page);
 
@@ -914,14 +960,14 @@ fn a_configured_theme_color_lands_in_all_four_palette_layers() {
         format!(":root[data-orionml-theme='light'] {{ {light} }}"),
         format!(":root[data-orionml-theme='dark'] {{ {dark} }}"),
     ] {
-        assert!(html.contains(&needle), "少了「{needle}」：\n{html}");
+        assert!(html.contains(&needle), "missing {needle}:\n{html}");
     }
     // The system-following layer relies on `prefers-color-scheme` and must be inside the dark media query
     assert!(
         html.contains(&format!(
             "@media (prefers-color-scheme: dark) {{\n  :root {{ {dark} }}"
         )),
-        "少了跟随系统那一层：\n{html}"
+        "missing the follow-system layer:\n{html}"
     );
     // The browser address bar is tinted too — same algorithm, light and dark versions
     assert!(
@@ -937,7 +983,7 @@ fn a_configured_theme_color_lands_in_all_four_palette_layers() {
 /// so there is no need to carry an identical copy on every page
 #[test]
 fn no_theme_color_means_no_override_block() {
-    let html = document(&site_page("正文"));
+    let html = document(&site_page("Body text"));
     assert!(!html.contains("--orionml-bar-bg"), "{html}");
     assert!(!html.contains("theme-color"), "{html}");
 }
@@ -945,7 +991,7 @@ fn no_theme_color_means_no_override_block() {
 /// Text color is chosen by **luminance**: white text on a light background is unreadable (yellow like `#ffd166`)
 #[test]
 fn a_light_theme_color_gets_dark_text_on_it() {
-    let mut page = site_page("正文");
+    let mut page = site_page("Body text");
     page.chrome.theme_color = Color::parse("#ffd166");
     let html = document(&page);
     assert!(html.contains("--orionml-bar-fg: #1a1c1f"), "{html}");
@@ -968,7 +1014,7 @@ fn the_palette_variables_are_all_there() {
         "--orionml-bar-bg",
         "--orionml-bar-fg",
     ] {
-        assert!(css.contains(name), "少了 {name}");
+        assert!(css.contains(name), "missing {name}");
     }
 }
 
@@ -979,15 +1025,21 @@ fn the_script_is_embedded_and_does_the_minimum() {
     let js = default_js();
     assert!(js.contains("tabs__tab--on"), "{}", js);
     assert!(js.contains("DOMContentLoaded"), "{}", js);
-    assert!(js.contains("addEventListener(\"click\""), "点击切换不能少");
+    assert!(
+        js.contains("addEventListener(\"click\""),
+        "click handling must not be missing"
+    );
     // If the default script added things like arrow keys, animations, or memory, someone would have to strip them out,
     // and removing someone else's behavior is harder than not writing it
-    assert!(!js.contains("ArrowRight"), "方向键不该由官方工具来定");
+    assert!(
+        !js.contains("ArrowRight"),
+        "arrow keys should not be decided by the official tool"
+    );
     // The theme toggle is explicitly requested by site config (`theme = "system"`): remembering the choice is official behavior,
     // no longer "extra". Sites pinned to light/dark have no toggle and never touch storage.
     assert!(
         js.contains("localStorage"),
-        "system 主题开关要记住上次的选择"
+        "system theme toggle must remember the last choice"
     );
 }
 
@@ -997,7 +1049,7 @@ fn the_script_is_embedded_and_does_the_minimum() {
 fn every_generated_script_carries_the_generator_environment() {
     let html = document(&Page {
         body: "<pre class=\"orionml-mermaid\">graph TD; A-->B;</pre><div class=\"orionml-math\" data-orionml-tex=\"x\"></div><pre class=\"language-rust\">fn main() {}</pre>",
-        extra_js: &["// 我自己的".to_string()],
+        extra_js: &["// my own".to_string()],
         features: orionml::Features {
             highlight: true,
             math: true,
@@ -1006,15 +1058,18 @@ fn every_generated_script_carries_the_generator_environment() {
         ..page("x", Assets::Inline)
     });
     for segment in html.split("<script ").skip(1) {
-        let head = &segment[..segment.find('>').expect("script 有开标签")];
+        let head = &segment[..segment.find('>').expect("script has an opening tag")];
         assert!(
             head.contains("data-orionml-version=\"0.1.0\""),
-            "脚本少了版本：{head}"
+            "script is missing version: {head}"
         );
-        assert!(head.contains("data-orionml-mode="), "脚本少了模式：{head}");
+        assert!(
+            head.contains("data-orionml-mode="),
+            "script is missing mode: {head}"
+        );
         assert!(
             head.contains("data-orionml-runtime="),
-            "脚本少了运行时：{head}"
+            "script is missing runtime: {head}"
         );
     }
     assert!(html.contains("data-orionml-runtime=\"mermaid\""), "{html}");
@@ -1030,18 +1085,27 @@ fn every_generated_script_carries_the_generator_environment() {
 #[test]
 fn the_extra_files_come_after_the_defaults() {
     let html = document(&Page {
-        extra_css: &["/* 我自己的 */".to_string()],
-        extra_js: &["// 我自己的".to_string()],
+        extra_css: &["/* my own */".to_string()],
+        extra_js: &["// my own".to_string()],
         ..page("x", Assets::Inline)
     });
-    let default_css = html.find("body {").expect("默认样式");
-    let page_css = html.find(".orionml-main").expect("整页样式");
-    let extra_css = html.find("/* 我自己的 */").expect("附带的样式");
-    let default_js = html.find("tabs__tab--on").expect("默认脚本");
-    let extra_js = html.find("// 我自己的").expect("附带的脚本");
-    assert!(default_css < page_css, "整页样式该在正文样式之后：{html}");
-    assert!(page_css < extra_css, "附带的样式该在默认之后：{html}");
-    assert!(default_js < extra_js, "附带的脚本该在默认之后：{html}");
+    let default_css = html.find("body {").expect("default style");
+    let page_css = html.find(".orionml-main").expect("whole-page style");
+    let extra_css = html.find("/* my own */").expect("extra style");
+    let default_js = html.find("tabs__tab--on").expect("default script");
+    let extra_js = html.find("// my own").expect("extra script");
+    assert!(
+        default_css < page_css,
+        "whole-page style should come after body style: {html}"
+    );
+    assert!(
+        page_css < extra_css,
+        "extra style should come after the defaults: {html}"
+    );
+    assert!(
+        default_js < extra_js,
+        "extra script should come after the defaults: {html}"
+    );
 }
 
 /// A closing tag in an extra file must not terminate the block early — that is **user-written** and more dangerous than the default.
@@ -1049,7 +1113,7 @@ fn the_extra_files_come_after_the_defaults() {
 #[test]
 fn the_extra_files_cannot_close_their_own_tags() {
     let html = document(&Page {
-        extra_css: &["a{}</style><p>顶出来了</p>".to_string()],
+        extra_css: &["a{}</style><p>escaped out</p>".to_string()],
         extra_js: &[r#"var s = "</script>";"#.to_string()],
         ..page("x", Assets::Inline)
     });
@@ -1058,7 +1122,7 @@ fn the_extra_files_cannot_close_their_own_tags() {
     // The user's half closing tag is stripped, and the remaining text stays in the style block as harmless CSS text
     assert!(
         !html.contains("a{}</style>"),
-        "附带的样式提前收尾了：{html}"
+        "extra style closed early: {html}"
     );
     assert!(!html.contains(r#"</script>";"#), "{html}");
 }
@@ -1066,8 +1130,8 @@ fn the_extra_files_cannot_close_their_own_tags() {
 /// Placeholders are filled in **one pass**: `{{title}}` in the body must not be replaced
 #[test]
 fn the_body_is_filled_last_so_placeholders_in_it_survive() {
-    let html = document(&page("<p>{{title}} 与 {{unknown}}</p>", Assets::Inline));
-    assert!(html.contains("<p>{{title}} 与 {{unknown}}</p>"), "{html}");
+    let html = document(&page("<p>{{title}} and {{unknown}}</p>", Assets::Inline));
+    assert!(html.contains("<p>{{title}} and {{unknown}}</p>"), "{html}");
 }
 
 /// Unknown placeholders are left as-is — a typo in the template should be visible, not silently swallowed
@@ -1097,7 +1161,7 @@ fn the_template_still_has_the_placeholders_the_filler_fills() {
     ] {
         assert!(
             template.contains(&format!("{{{{{name}}}}}")),
-            "模板里少了 {{{{{name}}}}}"
+            "template is missing {{{{{name}}}}}"
         );
     }
 }
@@ -1170,7 +1234,7 @@ fn external_script_none_injects_nothing() {
 #[test]
 fn external_script_cdn_no_diagram_no_script() {
     let page = Page {
-        body: "<p>只是普通文本</p>",
+        body: "<p>Just plain text</p>",
         external_script: ExternalScript::Cdn,
         ..site_page("x")
     };
@@ -1198,16 +1262,16 @@ fn external_script_cdn_injects_hljs_with_both_themes() {
     );
     assert!(
         html.contains("styles/github.min.css"),
-        "浅色主题没进来：{html}"
+        "light theme did not make it in: {html}"
     );
     assert!(
         html.contains("styles/github-dark.min.css"),
-        "深色主题没进来：{html}"
+        "dark theme did not make it in: {html}"
     );
     assert!(
         html.contains("media=\"(prefers-color-scheme: light)\"")
             && html.contains("media=\"(prefers-color-scheme: dark)\""),
-        "主题要靠 media 让系统挑：{html}"
+        "theme must let the system choose via media: {html}"
     );
 }
 
@@ -1215,7 +1279,7 @@ fn external_script_cdn_injects_hljs_with_both_themes() {
 #[test]
 fn no_code_block_no_hljs_nor_theme() {
     let page = Page {
-        body: "<p>只是普通文本</p>",
+        body: "<p>Just plain text</p>",
         external_script: ExternalScript::Cdn,
         ..site_page("x")
     };
@@ -1228,7 +1292,7 @@ fn no_code_block_no_hljs_nor_theme() {
 /// it still has the final say.
 #[test]
 fn hljs_theme_yields_to_the_users_own_css() {
-    let extra = "/* 这是 --css 附的样式 */".to_string();
+    let extra = "/* extra style from --css */".to_string();
     let page = Page {
         body: "<pre><code class=\"language-rust\">fn main() {}</code></pre>",
         external_script: ExternalScript::Cdn,
@@ -1240,7 +1304,12 @@ fn hljs_theme_yields_to_the_users_own_css() {
         ..site_page("x")
     };
     let html = document(&page);
-    let theme = html.find("github.min.css").expect("主题在");
-    let user = html.find("--css 附的样式").expect("用户样式也在");
-    assert!(theme < user, "主题要排在用户样式之前：\n{html}");
+    let theme = html.find("github.min.css").expect("theme is present");
+    let user = html
+        .find("extra style from --css")
+        .expect("user style is also present");
+    assert!(
+        theme < user,
+        "theme must come before the user style:\n{html}"
+    );
 }

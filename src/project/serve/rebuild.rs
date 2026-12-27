@@ -37,7 +37,7 @@ pub(super) fn rebuild(
             // read a complete previous build
             root.point_at(&into);
             http::bump(generation);
-            debug!(pages = built.pages, turn, "重出好了");
+            debug!(pages = built.pages, turn, "rebuilt");
             // The build before that (two turns ago) is no longer needed — it may still be open
             // somewhere, but that is an already-closed response, so deleting it does no harm
             if turn >= 2 {
@@ -49,7 +49,7 @@ pub(super) fn rebuild(
             // itself once the next build succeeds. This half-written output **does not move the
             // pointer** (that is how "stay on the old page" is implemented); the next build goes
             // into a different directory, leaving this one unattended
-            warn!(turn, "这一遍出不来：{message}");
+            warn!(turn, "this build failed: {message}");
         }
     }
 }
@@ -88,7 +88,7 @@ fn inject(site_dir: &Path) {
             None => format!("{html}\n{tag}"),
         };
         if let Err(error) = std::fs::write(&file, out) {
-            debug!(%error, page = %file.display(), "塞不进那段脚本");
+            debug!(%error, page = %file.display(), "could not inject the script");
         }
     }
 }

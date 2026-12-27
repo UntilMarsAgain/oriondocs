@@ -49,7 +49,7 @@ impl Built {
 
     /// "N pages, M resources" — used by both the report and the `serve` line
     pub fn summary(&self) -> String {
-        format!("{} 页，{} 个资源", self.pages, self.resources)
+        format!("{} pages, {} resources", self.pages, self.resources)
     }
 }
 
@@ -71,14 +71,18 @@ impl Broken {
 ///
 /// Read-only over [`Built`]: it already holds everything to report, and `serve` reuses the same struct on rebuild.
 pub fn report(built: &Built) {
-    info!("站点建在 {}（{}）", shown(&built.site_dir), built.summary());
+    info!(
+        "site built at {} ({})",
+        shown(&built.site_dir),
+        built.summary()
+    );
     if built.pages == 0 {
-        warn!("正文目录里还没有页面 —— `oriondocs new 甲` 建一页试试");
+        warn!("no pages in the content directory yet — try `oriondocs new intro` to create one");
     }
 
     if !built.links.is_empty() {
         warn!(
-            "红链 {} 条（站内没有这样的页）：\n  {}",
+            "{} broken links (no such page in the site):\n  {}",
             built.links.len(),
             built.links.join("\n  ")
         );
@@ -86,7 +90,7 @@ pub fn report(built: &Built) {
 
     if !built.broken.is_empty() {
         warn!(
-            "块有问题 {} 个（名字没注册 {} 个、参数用错 {} 个），在这些页：\n  {}",
+            "{} problems with blocks ({} unregistered names, {} misused arguments), on these pages:\n  {}",
             built.broken_unknown + built.broken_misused,
             built.broken_unknown,
             built.broken_misused,
@@ -96,26 +100,26 @@ pub fn report(built: &Built) {
 
     if !built.absent.is_empty() {
         warn!(
-            "正文引了这些文件，而 pages/ 里没有：\n  {}",
+            "the body references these files, but they are missing from pages/:\n  {}",
             built.absent.join("\n  ")
         );
     }
 
     if !built.duplicates.is_empty() {
         warn!(
-            "这几页撞了同一个键，只渲染了先排到的那一份：{}",
-            built.duplicates.join("、")
+            "these pages collide on the same key; only the first one was rendered: {}",
+            built.duplicates.join(", ")
         );
     }
 
     if !built.idle.is_empty() {
         info!(
-            "pages/ 下这些文件没被任何一页引用，没有进站点：{}",
-            built.idle.join("、")
+            "these files under pages/ are not referenced by any page and were not included in the site: {}",
+            built.idle.join(", ")
         );
     }
 
     if !built.has_problems() {
-        info!("没有红链，也没有块问题。");
+        info!("No broken links and no block problems.");
     }
 }

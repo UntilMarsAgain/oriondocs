@@ -44,7 +44,7 @@ pub(super) fn copy_asset_into(
     let name = configured
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
-        .ok_or_else(|| format!("{what} 不是个文件名字：{}", shown(configured)))?;
+        .ok_or_else(|| format!("{what} is not a valid file name: {}", shown(configured)))?;
     let to = site_dir.join(page::ASSET_DIR).join(&name);
     if let Some(parent) = to.parent() {
         ensure_dir(parent)?;
@@ -54,19 +54,19 @@ pub(super) fn copy_asset_into(
     // otherwise a file name from the config would clobber something like `orionml.css`.
     if to.exists() {
         let old = std::fs::read(&to)
-            .map_err(|error| format!("读不了已有资源 {}：{error}", shown(&to)))?;
+            .map_err(|error| format!("cannot read existing resource {}: {error}", shown(&to)))?;
         let new = std::fs::read(&from)
-            .map_err(|error| format!("读不了 {what} {}：{error}", shown(&from)))?;
+            .map_err(|error| format!("cannot read {what} {}: {error}", shown(&from)))?;
         if old != new {
             return Err(format!(
-                "{what} 与站点自带资源重名，拒绝覆盖：{}",
+                "{what} has the same name as a site-bundled resource; refusing to overwrite: {}",
                 shown(&to)
             ));
         }
         return Ok(Some(crate::support::url::encode_href(&name)));
     }
     std::fs::copy(&from, &to)
-        .map_err(|error| format!("读不了 {what} {}：{error}", shown(&from)))?;
+        .map_err(|error| format!("cannot read {what} {}: {error}", shown(&from)))?;
     // Return only the **file name**: the config gives a path relative to the project,
     // while in the output it lives under `assets/`
     Ok(Some(crate::support::url::encode_href(&name)))
@@ -89,7 +89,7 @@ pub(super) fn copy_override(project: &Project, site_dir: &Path) -> Result<(), St
     if !from.exists() {
         return Ok(());
     }
-    copy_dir_all(&from, site_dir).map_err(|error| format!("拷不了 override：{error}"))
+    copy_dir_all(&from, site_dir).map_err(|error| format!("cannot copy override: {error}"))
 }
 
 /// Recursively copy all files from one directory to another (preserving structure, overwriting duplicates)

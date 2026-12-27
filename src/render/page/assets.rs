@@ -136,8 +136,8 @@ fn warn_missing_placeholders(template: &str) {
         .collect();
     if !missing.is_empty() {
         warn!(
-            placeholders = %missing.join("、"),
-            "站点模板 template.html 缺少占位符；对应内容不会出现在产物里（若有意省略可忽略）"
+            placeholders = %missing.join(", "),
+            "site template template.html is missing placeholders; the corresponding content will not appear in the output (ignore if intentionally omitted)"
         );
     }
 }
@@ -177,7 +177,7 @@ pub(crate) fn asset(name: &str) -> &'static str {
     ASSETS
         .get_file(name)
         .and_then(File::contents_utf8)
-        .unwrap_or_else(|| panic!("assets/{name} 没被嵌进来"))
+        .unwrap_or_else(|| panic!("assets/{name} was not embedded"))
 }
 
 /// For tests: copy the three built-in assets to `<dest>/assets/`.
@@ -193,7 +193,8 @@ pub fn copy_assets(dest: &Path) -> Result<usize, String> {
 /// site's reset and width limit live in `site.css`.
 pub fn copy_assets_with(files: &SiteFiles, dest: &Path) -> Result<usize, String> {
     let dir = dest.join(ASSET_DIR);
-    std::fs::create_dir_all(&dir).map_err(|error| format!("建不了 {}：{error}", dir.display()))?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
 
     for (name, content) in [
         (CORE_CSS, files.core_css.as_bytes()),
@@ -202,7 +203,7 @@ pub fn copy_assets_with(files: &SiteFiles, dest: &Path) -> Result<usize, String>
     ] {
         let to = dir.join(name);
         std::fs::write(&to, content)
-            .map_err(|error| format!("写不了 {}：{error}", to.display()))?;
+            .map_err(|error| format!("cannot write {}: {error}", to.display()))?;
     }
     Ok(3)
 }

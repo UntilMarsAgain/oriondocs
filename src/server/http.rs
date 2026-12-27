@@ -128,26 +128,26 @@ pub fn serve(listener: std::net::TcpListener, root: Root, generation: Generation
     {
         Ok(runtime) => runtime,
         Err(error) => {
-            debug!(%error, "建不了预览服务器的运行时");
+            debug!(%error, "could not build the preview server runtime");
             return;
         }
     };
 
     runtime.block_on(async move {
         if let Err(error) = listener.set_nonblocking(true) {
-            debug!(%error, "预览服务器切不了非阻塞");
+            debug!(%error, "could not set the preview server to non-blocking");
             return;
         }
         let listener = match tokio::net::TcpListener::from_std(listener) {
             Ok(listener) => listener,
             Err(error) => {
-                debug!(%error, "预览服务器接不上端口");
+                debug!(%error, "could not bind the preview server port");
                 return;
             }
         };
         let app = router(root, generation);
         if let Err(error) = axum::serve(listener, app).await {
-            debug!(%error, "预览服务器停了");
+            debug!(%error, "preview server stopped");
         }
     });
 }
@@ -300,31 +300,31 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_watch_snapshot_does_not_follow_symlinks() {
-        let dir = tempfile::tempdir().expect("造得出临时目录");
-        let outside = tempfile::tempdir().expect("造得出临时目录");
-        std::fs::write(dir.path().join("真文件.orionml"), "正文").expect("写得下");
-        std::fs::write(outside.path().join("外面的.orionml"), "外面").expect("写得下");
-        std::os::unix::fs::symlink(dir.path(), dir.path().join("环")).expect("建得出");
+        let dir = tempfile::tempdir().expect("can create temp dir");
+        let outside = tempfile::tempdir().expect("can create temp dir");
+        std::fs::write(dir.path().join("real-file.orionml"), "body").expect("can write");
+        std::fs::write(outside.path().join("outside.orionml"), "outside").expect("can write");
+        std::os::unix::fs::symlink(dir.path(), dir.path().join("loop")).expect("can create");
         std::os::unix::fs::symlink(
-            outside.path().join("外面的.orionml"),
-            dir.path().join("外链.orionml"),
+            outside.path().join("outside.orionml"),
+            dir.path().join("outside-link.orionml"),
         )
-        .expect("建得出");
+        .expect("can create");
 
         let seen = collect(&[dir.path().to_path_buf()]);
-        assert!(seen.contains_key(&dir.path().join("真文件.orionml")));
-        assert!(!seen.contains_key(&dir.path().join("环/真文件.orionml")));
-        assert!(!seen.contains_key(&dir.path().join("外链.orionml")));
+        assert!(seen.contains_key(&dir.path().join("real-file.orionml")));
+        assert!(!seen.contains_key(&dir.path().join("loop/real-file.orionml")));
+        assert!(!seen.contains_key(&dir.path().join("outside-link.orionml")));
     }
 
     /// Swapping the root swaps the pointer: readers of the old directory are
     /// unaffected, and new requests read from the new directory
     #[test]
     fn the_root_pointer_swaps_instead_of_wiping() {
-        let first = tempfile::tempdir().expect("造得出临时目录");
-        let second = tempfile::tempdir().expect("造得出临时目录");
-        std::fs::write(first.path().join("index.html"), "一").expect("写得下");
-        std::fs::write(second.path().join("index.html"), "二").expect("写得下");
+        let first = tempfile::tempdir().expect("can create temp dir");
+        let second = tempfile::tempdir().expect("can create temp dir");
+        std::fs::write(first.path().join("index.html"), "one").expect("can write");
+        std::fs::write(second.path().join("index.html"), "two").expect("can write");
 
         let root = Root::new(first.path().to_path_buf());
         assert_eq!(root.serving(), first.path());
@@ -337,11 +337,11 @@ mod tests {
     fn the_script_listens_for_message() {
         assert!(
             LIVE_RELOAD.starts_with(r#"new EventSource("#),
-            "脚本必须以 new EventSource( 开头：{LIVE_RELOAD}"
+            "script must start with new EventSource(: {LIVE_RELOAD}"
         );
         assert!(
             !LIVE_RELOAD.contains("new.orionml"),
-            "脚本里混进了别的文本：{LIVE_RELOAD}"
+            "unexpected text mixed into the script: {LIVE_RELOAD}"
         );
         assert!(
             LIVE_RELOAD.contains(&format!("\"{EVENTS_PATH}\"")),
@@ -358,19 +358,19 @@ mod tests {
 
     #[tokio::test]
     async fn static_files_are_served_with_their_mime() {
-        let dir = tempfile::tempdir().expect("造得出临时目录");
-        std::fs::write(dir.path().join("index.html"), "<h1>首页</h1>").expect("写得下");
-        std::fs::write(dir.path().join("站点.css"), ".a{}").expect("写得下");
+        let dir = tempfile::tempdir().expect("can create temp dir");
+        std::fs::write(dir.path().join("index.html"), "<h1>Home</h1>").expect("can write");
+        std::fs::write(dir.path().join("site.css"), ".a{}").expect("can write");
 
         let response = app(Root::new(dir.path().to_path_buf()))
             .oneshot(
                 Request::builder()
                     .uri("/")
                     .body(Body::empty())
-                    .expect("请求造得出"),
+                    .expect("can create request"),
             )
             .await
-            .expect("服务回得来");
+            .expect("can get response");
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
             response
@@ -383,12 +383,12 @@ mod tests {
         let css = app(Root::new(dir.path().to_path_buf()))
             .oneshot(
                 Request::builder()
-                    .uri("/站点.css")
+                    .uri("/site.css")
                     .body(Body::empty())
-                    .expect("请求造得出"),
+                    .expect("can create request"),
             )
             .await
-            .expect("服务回得来");
+            .expect("can get response");
         assert_eq!(css.status(), StatusCode::OK);
         assert!(
             css.headers()
@@ -404,22 +404,22 @@ mod tests {
     /// relative links resolve at the right level
     #[tokio::test]
     async fn a_directory_without_a_slash_is_redirected() {
-        let dir = tempfile::tempdir().expect("造得出临时目录");
-        std::fs::create_dir_all(dir.path().join("guide")).expect("建得出");
-        std::fs::write(dir.path().join("guide/index.html"), "文").expect("写得下");
+        let dir = tempfile::tempdir().expect("can create temp dir");
+        std::fs::create_dir_all(dir.path().join("guide")).expect("can create");
+        std::fs::write(dir.path().join("guide/index.html"), "content").expect("can write");
 
         let response = app(Root::new(dir.path().to_path_buf()))
             .oneshot(
                 Request::builder()
                     .uri("/guide")
                     .body(Body::empty())
-                    .expect("请求造得出"),
+                    .expect("can create request"),
             )
             .await
-            .expect("服务回得来");
+            .expect("can get response");
         assert!(
             response.status().is_redirection(),
-            "该跳转：{}",
+            "should redirect: {}",
             response.status()
         );
     }
@@ -427,16 +427,16 @@ mod tests {
     /// A missing page gets our HTML 404, not an empty response
     #[tokio::test]
     async fn a_missing_page_gets_the_html_404() {
-        let dir = tempfile::tempdir().expect("造得出临时目录");
+        let dir = tempfile::tempdir().expect("can create temp dir");
         let response = app(Root::new(dir.path().to_path_buf()))
             .oneshot(
                 Request::builder()
-                    .uri("/没有这一页")
+                    .uri("/no-such-page")
                     .body(Body::empty())
-                    .expect("请求造得出"),
+                    .expect("can create request"),
             )
             .await
-            .expect("服务回得来");
+            .expect("can get response");
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
         assert!(
             response
@@ -453,17 +453,17 @@ mod tests {
     /// validation, not ours
     #[tokio::test]
     async fn parent_segments_do_not_escape_the_root() {
-        let dir = tempfile::tempdir().expect("造得出临时目录");
-        std::fs::write(dir.path().join("index.html"), "首页").expect("写得下");
+        let dir = tempfile::tempdir().expect("can create temp dir");
+        std::fs::write(dir.path().join("index.html"), "Home").expect("can write");
         let response = app(Root::new(dir.path().to_path_buf()))
             .oneshot(
                 Request::builder()
                     .uri("/../Cargo.toml")
                     .body(Body::empty())
-                    .expect("请求造得出"),
+                    .expect("can create request"),
             )
             .await
-            .expect("服务回得来");
+            .expect("can get response");
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
@@ -471,16 +471,16 @@ mod tests {
     /// block the handler from returning
     #[tokio::test]
     async fn the_event_stream_answers_with_sse_headers() {
-        let dir = tempfile::tempdir().expect("造得出临时目录");
+        let dir = tempfile::tempdir().expect("can create temp dir");
         let response = app(Root::new(dir.path().to_path_buf()))
             .oneshot(
                 Request::builder()
                     .uri(EVENTS_PATH)
                     .body(Body::empty())
-                    .expect("请求造得出"),
+                    .expect("can create request"),
             )
             .await
-            .expect("服务回得来");
+            .expect("can get response");
         assert_eq!(response.status(), StatusCode::OK);
         assert!(
             response

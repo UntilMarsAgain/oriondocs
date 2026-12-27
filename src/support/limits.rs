@@ -16,21 +16,21 @@ pub const MAX_SOURCE_BYTES: u64 = 32 * 1024 * 1024;
 
 /// Read a text file, rejecting it if it exceeds the limit.
 pub fn read_text(path: &Path) -> Result<String, String> {
-    let meta =
-        std::fs::metadata(path).map_err(|error| format!("读不了 {}：{error}", path.display()))?;
+    let meta = std::fs::metadata(path)
+        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
     if meta.len() > MAX_SOURCE_BYTES {
         return Err(format!(
-            "{} 太大了（{} 字节，单份输入上限 {} 字节）",
+            "{} is too large ({} bytes, single-input limit {} bytes)",
             path.display(),
             meta.len(),
             MAX_SOURCE_BYTES
         ));
     }
     let text = std::fs::read_to_string(path)
-        .map_err(|error| format!("读不了 {}：{error}", path.display()))?;
+        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
     if text.len() as u64 > MAX_SOURCE_BYTES {
         return Err(format!(
-            "{} 太大了（超过单份输入上限 {} 字节）",
+            "{} is too large (exceeds the single-input limit of {} bytes)",
             path.display(),
             MAX_SOURCE_BYTES
         ));
@@ -46,16 +46,16 @@ mod tests {
     /// included in the error
     #[test]
     fn a_file_over_the_limit_is_refused() {
-        let dir = tempfile::tempdir().expect("造得出临时目录");
+        let dir = tempfile::tempdir().expect("can create temp dir");
         let small = dir.path().join("small.orionml");
-        std::fs::write(&small, "小").expect("写得下");
-        assert_eq!(read_text(&small).expect("读得动"), "小");
+        std::fs::write(&small, "small").expect("can write");
+        assert_eq!(read_text(&small).expect("can read"), "small");
 
         let big = dir.path().join("big.orionml");
-        let file = std::fs::File::create(&big).expect("建得出");
-        file.set_len(MAX_SOURCE_BYTES + 1).expect("撑得大");
-        let error = read_text(&big).expect_err("该拒绝");
+        let file = std::fs::File::create(&big).expect("can create");
+        file.set_len(MAX_SOURCE_BYTES + 1).expect("can grow");
+        let error = read_text(&big).expect_err("should reject");
         assert!(error.contains("big.orionml"), "{error}");
-        assert!(error.contains("上限"), "{error}");
+        assert!(error.contains("limit"), "{error}");
     }
 }

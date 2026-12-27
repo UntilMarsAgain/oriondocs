@@ -148,7 +148,7 @@ mod tests {
             "#+ff",
             "#12 34",
         ] {
-            assert!(Color::parse(bad).is_none(), "「{bad}」本该被挡下");
+            assert!(Color::parse(bad).is_none(), "\"{bad}\" should be rejected");
         }
     }
 
@@ -159,12 +159,20 @@ mod tests {
     #[test]
     fn the_text_on_a_color_is_picked_by_luminance() {
         for dark in ["#123456", "#2f6fd0", "#000000"] {
-            let color = Color::parse(dark).expect("合法的十六进制");
-            assert_eq!(color.on_color().css(), "#ffffff", "{dark} 上该压白字");
+            let color = Color::parse(dark).expect("valid hex color");
+            assert_eq!(
+                color.on_color().css(),
+                "#ffffff",
+                "should use white text on {dark}"
+            );
         }
         for light in ["#ffd166", "#ffffff", "#e9f6ee"] {
-            let color = Color::parse(light).expect("合法的十六进制");
-            assert_eq!(color.on_color().css(), "#1a1c1f", "{light} 上该压近黑字");
+            let color = Color::parse(light).expect("valid hex color");
+            assert_eq!(
+                color.on_color().css(),
+                "#1a1c1f",
+                "should use near-black text on {light}"
+            );
         }
     }
 
@@ -173,17 +181,17 @@ mod tests {
     #[test]
     fn the_dark_variant_is_the_same_color_a_shade_darker() {
         assert_eq!(
-            Color::parse("#2f6fd0").expect("合法").darkened().css(),
+            Color::parse("#2f6fd0").expect("valid").darkened().css(),
             "#2456a2"
         );
         // Black cannot get darker and white darkens to gray — the two ends prove
         // that "mixing with black" does not invent color out of nowhere
         assert_eq!(
-            Color::parse("#000000").expect("合法").darkened().css(),
+            Color::parse("#000000").expect("valid").darkened().css(),
             "#000000"
         );
         assert_eq!(
-            Color::parse("#ffffff").expect("合法").darkened().css(),
+            Color::parse("#ffffff").expect("valid").darkened().css(),
             "#c6c6c6"
         );
     }

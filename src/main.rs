@@ -52,7 +52,7 @@ fn main() -> ExitCode {
     // Install the subscriber only after parsing: otherwise a pile of logs would
     // already be emitted before even knowing whether the arguments are valid
     install(cli.debug);
-    debug!(command = ?cli.command, "命令");
+    debug!(command = ?cli.command, "command");
 
     // `-C, --dir`: move the process there first — from this point on **every
     // relative path** (the starting point for searching upward for
@@ -69,7 +69,7 @@ fn main() -> ExitCode {
     {
         // 1 (ran but failed), not 2: the arguments are valid, but the directory
         // cannot be entered
-        error!("{NAME}: -C 进不去 {}：{error}", dir.display());
+        error!("{NAME}: -C cannot enter {}: {error}", dir.display());
         return ExitCode::FAILURE;
     }
 

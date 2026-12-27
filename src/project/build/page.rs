@@ -72,7 +72,7 @@ pub(super) fn render_page(
         page = %page.key,
         wanted = scan.wanted.len(),
         missing = scan.missing.len(),
-        "资源扫描"
+        "asset scan"
     );
     Ok(PageBody {
         title: document_title(project, rendered.title(), page.stem()),
@@ -143,12 +143,20 @@ pub(super) fn chrome(
         let tree = parser.parse(&footer_raw);
         let rendered = orionml::render::render_with(&tree, &context);
         if rendered.problems.unknown + rendered.problems.misused > 0 {
-            return Err("footer 里有块问题；footer 只支持行内内容".to_string());
+            return Err(
+                "footer has block problems; footer only supports inline content".to_string(),
+            );
         }
         if !rendered.styles.is_empty() || !rendered.scripts.is_empty() {
-            return Err("footer 只支持行内内容，不能输出样式或脚本".to_string());
+            return Err(
+                "footer only supports inline content and cannot output styles or scripts"
+                    .to_string(),
+            );
         }
-        Some(check_inline(&rendered.html).map_err(|why| format!("footer 只支持行内内容：{why}"))?)
+        Some(
+            check_inline(&rendered.html)
+                .map_err(|why| format!("footer only supports inline content: {why}"))?,
+        )
     };
     Ok(page::Chrome {
         name: project.config.site_name.clone(),
@@ -224,7 +232,7 @@ fn check_inline(html: &str) -> Result<String, String> {
     ];
     let lower = candidate.to_ascii_lowercase();
     if let Some(tag) = BLOCK_TAGS.iter().find(|tag| lower.contains(**tag)) {
-        return Err(format!("包含块级标签 {tag}"));
+        return Err(format!("contains block-level tag {tag}"));
     }
     Ok(candidate.trim().to_string())
 }

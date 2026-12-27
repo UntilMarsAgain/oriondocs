@@ -14,7 +14,7 @@ pub(super) fn temp_dir() -> Result<PathBuf, String> {
     let dir = std::env::temp_dir().join(preview_name());
     if dir.exists() {
         std::fs::remove_dir_all(&dir)
-            .map_err(|error| format!("清不了 {}：{error}", dir.display()))?;
+            .map_err(|error| format!("cannot clean {}: {error}", dir.display()))?;
     }
     crate::project::ensure_dir(&dir)?;
     // The preview directory holds the whole site's content: other users on the same machine
@@ -24,7 +24,7 @@ pub(super) fn temp_dir() -> Result<PathBuf, String> {
     {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))
-            .map_err(|error| format!("设不了 {} 的权限：{error}", dir.display()))?;
+            .map_err(|error| format!("cannot set permissions on {}: {error}", dir.display()))?;
     }
     Ok(dir)
 }

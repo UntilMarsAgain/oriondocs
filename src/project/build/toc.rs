@@ -102,19 +102,22 @@ mod tests {
     #[test]
     fn the_sidebar_lists_h2_and_h3_with_their_anchors() {
         let outline = vec![
-            heading(1, "页面标题", "页面标题"),
-            heading(2, "安装", "安装"),
-            heading(3, "细节", "细节 a&b"),
+            heading(1, "Page title", "Page title"),
+            heading(2, "Installation", "Installation"),
+            heading(3, "Details", "Details a&b"),
         ];
         let html = sidebar(&outline);
-        assert!(html.contains(r##"<a href="#安装">安装</a>"##), "{html}");
         assert!(
-            html.contains(r##"<a href="#细节">细节 a&amp;b</a>"##),
+            html.contains(r##"<a href="#Installation">Installation</a>"##),
             "{html}"
         );
         assert!(
-            !html.contains("页面标题"),
-            "h1 是页标题，不该再进目录：{html}"
+            html.contains(r##"<a href="#Details">Details a&amp;b</a>"##),
+            "{html}"
+        );
+        assert!(
+            !html.contains("Page title"),
+            "h1 is the page title and should not be in the TOC: {html}"
         );
         // A wide column plus a narrow collapsible entry: both structures are present
         assert!(
@@ -139,23 +142,23 @@ mod tests {
     fn a_page_without_usable_headings_gets_no_sidebar() {
         assert!(sidebar(&[]).is_empty());
         assert!(
-            sidebar(&[heading(1, "页", "页")]).is_empty(),
-            "h1 是页标题，不是章节"
+            sidebar(&[heading(1, "Page", "Page")]).is_empty(),
+            "h1 is the page title, not a section"
         );
         assert!(
             sidebar(&[Heading {
                 level: 2,
-                text: "没有锚点".to_string(),
+                text: "No anchor".to_string(),
                 id: None,
             }])
             .is_empty(),
-            "没有 id 就没有能跳过去的目标"
+            "without an id there is no target to jump to"
         );
         assert!(
             sidebar(&[Heading {
                 level: 2,
                 text: "   ".to_string(),
-                id: Some("空".to_string()),
+                id: Some("empty".to_string()),
             }])
             .is_empty()
         );
@@ -164,8 +167,8 @@ mod tests {
     /// Anchors and text are attribute-escaped; raw text from the outline is not trusted.
     #[test]
     fn the_sidebar_escapes_the_anchor_and_the_label() {
-        let html = sidebar(&[heading(2, "A&B", "标题 \"引号\"")]);
+        let html = sidebar(&[heading(2, "A&B", "Title \"Quotes\"")]);
         assert!(html.contains(r##"href="#A&amp;B""##), "{html}");
-        assert!(html.contains("标题 &quot;引号&quot;"), "{html}");
+        assert!(html.contains("Title &quot;Quotes&quot;"), "{html}");
     }
 }

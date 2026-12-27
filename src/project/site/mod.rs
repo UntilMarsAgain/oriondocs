@@ -105,12 +105,12 @@ impl Site {
         let mut found: Vec<Page> = Vec::new();
         let mut others: Vec<String> = Vec::new();
         walk(pages_dir, pages_dir, &mut found, &mut others)
-            .map_err(|error| format!("扫不了 {}：{error}", pages_dir.display()))?;
+            .map_err(|error| format!("cannot scan {}: {error}", pages_dir.display()))?;
         others.sort();
         found.sort_by(|left, right| left.key.cmp(&right.key));
 
-        let requested =
-            normalize(home).ok_or_else(|| "index 不能为空：它是首页的页键".to_string())?;
+        let requested = normalize(home)
+            .ok_or_else(|| "index cannot be empty: it is the home page key".to_string())?;
         check_key(&requested)?;
 
         let mut site = Site {
@@ -120,7 +120,7 @@ impl Site {
         for page in found {
             // The key eventually becomes a path in the output. Validate before computing `output` —
             // with filenames like `a\..\..\x`, the constructed path can escape the site directory.
-            check_key(&page.key).map_err(|why| format!("{}：{why}", page.source.display()))?;
+            check_key(&page.key).map_err(|why| format!("{}: {why}", page.source.display()))?;
             let key = normalize(&page.key).unwrap_or_default();
             let at = site.pages.len();
             if site.by_key.contains_key(&key) {
@@ -137,18 +137,18 @@ impl Site {
             .by_key(&requested)
             .map(|page| page.key.clone())
             .ok_or_else(|| {
-                format!("oriondocs.toml 的 index 指向「{home}」，但 pages 里没有这一页")
+                format!("oriondocs.toml's index points to \"{home}\", but the pages directory has no such page")
             })?;
         site.home = home_key.clone();
         for page in &mut site.pages {
             page.output = output_of(&page.key, &site.home);
         }
 
-        debug!(pages = site.pages.len(), home = %site.home, "扫到的页面");
+        debug!(pages = site.pages.len(), home = %site.home, "scanned pages");
         for duplicate in &site.duplicates {
             // warn rather than debug: with two same-named pages the latter is never rendered, and
             // the author needs to know
-            tracing::debug!(page = %duplicate, "两页撞了同一个键，只渲染了先排到的那一页");
+            tracing::debug!(page = %duplicate, "two pages collided on the same key; only the first one in order was rendered");
         }
         Ok(site)
     }
@@ -179,7 +179,7 @@ impl Site {
     /// a generated page should not silently overwrite a page the author wrote.
     pub fn insert(&mut self, mut page: Page) -> Result<(), String> {
         if self.home.is_empty() {
-            return Err("站点还没有首页 —— 先用 index 指一页".to_string());
+            return Err("the site has no home page yet -- point index at a page first".to_string());
         }
         // A generated page's key comes from `toc` in `oriondocs.toml`, also just a line in the
         // config, and likewise must not be allowed to write output outside the site directory.
@@ -188,7 +188,7 @@ impl Site {
         let key = normalize(&page.key).unwrap_or_default();
         if self.by_key.contains_key(&key) {
             return Err(format!(
-                "站点里已经有「{}」这一页了 —— 目录页起个别的名字（oriondocs.toml 的 toc）",
+                "the site already has a page named \"{}\" -- choose another name for the TOC page (toc in oriondocs.toml)",
                 page.key
             ));
         }
